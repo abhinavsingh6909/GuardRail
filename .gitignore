@@ -1,0 +1,29 @@
+# Java and Maven
+target/
+*.class
+*.log
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/settings.json
+*.iml
+
+# macOS
+.DS_Store
+
+# Local data
+data/
+logs/
+
+# Temporary files
+*.tmp
+*.swp
