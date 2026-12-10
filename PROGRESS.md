@@ -3,9 +3,9 @@
 ## Current Status
 
 - Start date: 2026-12-09
-- Current development day: 1
-- Current phase: Project foundation
-- Application status: Not yet implemented
+- Current development day: 2
+- Current phase: Application foundation
+- Application status: Running locally
 
 ## Development Environment
 
@@ -34,14 +34,22 @@
 
 ## Current Tasks
 
-- [ ] Verify repository-specific Git identity
-- [ ] Configure .gitignore
-- [ ] Complete initial project documentation
-- [ ] Commit and push project foundation
+- [x] Initialize Spring Boot Maven project
+- [x] Configure Java 25 compilation
+- [x] Create application entry point
+- [x] Configure embedded HTTP server
+- [x] Implement REST status endpoint
+- [x] Verify JSON response serialization
+- [x] Test HTTP 200, 404 and 405 responses
+- [x] Verify Maven build
+- [x] Commit and push Day 2 implementation
 
 ## Implemented Features
 
-None yet.
+- Spring Boot application foundation
+- GET /api/v1/status endpoint
+- JSON response serialization
+- Default HTTP error handling
 
 ## Architecture Decisions
 
@@ -54,20 +62,22 @@ None yet.
 
 ## Known Limitations
 
-- Java 25 terminal configuration is currently temporary.
-- Spring Boot application has not been initialized.
-- Database and cache containers are not configured.
-- No functional gateway endpoints exist yet.
+- JAVA_HOME configuration is temporary.
+- No database or Redis integration.
+- No authentication or tenant isolation.
+- No LLM provider integration.
+- No automated API tests verified yet.
+- Status endpoint only verifies HTTP responsiveness.
 
 ## Next Development Session
 
-Day 2 - Spring Boot application foundation.
+Day 3 - Gateway API foundation.
 
-- Initialize Maven-based Spring Boot project.
-- Understand Maven project structure.
-- Configure Java 25 at the project level.
-- Understand the application entry point.
-- Implement and test the first HTTP endpoint.
+- Introduce automated HTTP tests.
+- Understand HTTP POST requests.
+- Introduce JSON request deserialization.
+- Understand request and response DTOs.
+- Begin implementing a simulated LLM endpoint.
 
 ## Development Log
 
@@ -76,3 +86,20 @@ Day 2 - Spring Boot application foundation.
 Development environment verified and existing GitHub
 repository cloned. Initial project documentation and
 repository configuration are in progress.
+
+### Day 2 - 2026-12-10
+
+Initialized the Maven-based Spring Boot application.
+
+Implemented GET /api/v1/status using Spring MVC.
+Verified JSON serialization and default error handling.
+
+Manual verification results:
+
+- Valid GET request: HTTP 200
+- Unknown endpoint: HTTP 404
+- Unsupported POST request: HTTP 405
+
+All three manual API checks passed.
+
+No paid services were used.

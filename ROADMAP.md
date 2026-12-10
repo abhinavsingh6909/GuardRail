@@ -4,10 +4,10 @@
 
 Days 1-6
 
-- [ ] Environment and repository setup
-- [ ] Spring Boot application initialization
-- [ ] Project structure and configuration
-- [ ] HTTP request and response handling
+- [x] Environment and repository setup
+- [x] Spring Boot application initialization
+- [x] Project structure and configuration
+- [x] HTTP request and response handling
 - [ ] Simulated LLM provider
 - [ ] Basic gateway endpoint
 - [ ] Initial automated tests
