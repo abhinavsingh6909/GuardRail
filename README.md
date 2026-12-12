@@ -78,15 +78,48 @@ Currently under active development.
 Implemented:
 
 - Spring Boot application foundation
-- Embedded HTTP server
-- Versioned REST status endpoint
-- JSON response serialization
-- Manual HTTP request verification
+- GET /api/v1/status endpoint
+- POST /api/v1/chat endpoint
+- Request and response DTOs using Java records
+- Declarative request validation
+- Provider abstraction and simulated LLM provider
+- Service layer with constructor dependency injection
+- Six automated API integration tests
 
 See [ROADMAP.md](ROADMAP.md) for planned milestones
 and [PROGRESS.md](PROGRESS.md) for implementation status.
 
 ## Getting Started
+
+### Send a chat request
+
+```bash
+curl -X POST http://localhost:8080/api/v1/chat \
+-H "Content-Type: application/json" \
+-d '{"prompt":"Hello"}'
+```
+
+Example response:
+
+```json
+{
+  "provider": "simulated",
+  "response": "Simulated response for: Hello"
+}
+```
+
+The current provider is simulated and does not
+generate real AI responses or incur API charges.
+
+### Run automated tests
+
+```bash
+mvn test
+```
+
+Current test suite covers successful requests,
+invalid prompts, malformed JSON, oversized input,
+and status endpoint regression testing.
 
 ### Prerequisites
 

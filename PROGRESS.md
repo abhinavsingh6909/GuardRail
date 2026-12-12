@@ -3,7 +3,7 @@
 ## Current Status
 
 - Start date: 2026-12-09
-- Current development day: 2
+- Current development day: 3
 - Current phase: Application foundation
 - Application status: Running locally
 
@@ -34,22 +34,29 @@
 
 ## Current Tasks
 
-- [x] Initialize Spring Boot Maven project
-- [x] Configure Java 25 compilation
-- [x] Create application entry point
-- [x] Configure embedded HTTP server
-- [x] Implement REST status endpoint
-- [x] Verify JSON response serialization
-- [x] Test HTTP 200, 404 and 405 responses
-- [x] Verify Maven build
-- [x] Commit and push Day 2 implementation
+- [x] Configure validation dependencies
+- [x] Create request and response DTOs
+- [x] Define LLM provider interface
+- [x] Implement simulated LLM provider
+- [x] Implement gateway service
+- [x] Implement POST chat endpoint
+- [x] Restrict server to local connections
+- [x] Verify six manual API tests
+- [x] Implement six automated API tests
+- [x] Verify Maven clean build
+- [x] Commit and push Day 3 implementation
 
 ## Implemented Features
 
 - Spring Boot application foundation
-- GET /api/v1/status endpoint
-- JSON response serialization
-- Default HTTP error handling
+- GET /api/v1/status
+- POST /api/v1/chat
+- JSON serialization and deserialization
+- Declarative prompt validation
+- Provider abstraction
+- Simulated LLM provider
+- Constructor dependency injection
+- Automated MockMvc integration tests
 
 ## Architecture Decisions
 
@@ -59,25 +66,34 @@
 - PostgreSQL will store persistent business data.
 - Redis will support distributed rate limiting and caching.
 - Simulated LLM providers will support zero-cost testing.
+- Java records for request and response DTOs.
+- Declarative validation using Jakarta Validation.
+- Provider interface to reduce implementation coupling.
+- Constructor injection for required dependencies.
+- MockMvc for automated MVC integration testing.
+- Local-only HTTP binding until authentication exists.
 
 ## Known Limitations
 
-- JAVA_HOME configuration is temporary.
-- No database or Redis integration.
+- No real LLM provider integration.
 - No authentication or tenant isolation.
-- No LLM provider integration.
-- No automated API tests verified yet.
-- Status endpoint only verifies HTTP responsiveness.
+- No PostgreSQL or Redis integration.
+- No budget enforcement or rate limiting.
+- Default API errors lack application-specific codes.
+- Validation errors can expose rejected input in logs.
+- Prompt length is limited by string length, not tokens.
+- Mockito dynamically attaches a Java agent.
+- MockMvc tests do not exercise real network connections.
 
 ## Next Development Session
 
-Day 3 - Gateway API foundation.
+Day 4 - Error handling and safe logging.
 
-- Introduce automated HTTP tests.
-- Understand HTTP POST requests.
-- Introduce JSON request deserialization.
-- Understand request and response DTOs.
-- Begin implementing a simulated LLM endpoint.
+- Introduce structured API error responses.
+- Implement centralized exception handling.
+- Prevent sensitive prompt content from entering logs.
+- Introduce request correlation identifiers.
+- Extend automated tests for error responses.
 
 ## Development Log
 
@@ -101,5 +117,25 @@ Manual verification results:
 - Unsupported POST request: HTTP 405
 
 All three manual API checks passed.
+
+No paid services were used.
+
+### Day 3 - 2026-12-12
+
+Implemented the initial simulated LLM gateway.
+
+Introduced request and response records, declarative
+validation, provider abstraction, service layer,
+and constructor dependency injection.
+
+Verification:
+
+- Manual API tests: 6/6 passed.
+- Automated tests: 6/6 passed.
+- Maven clean verify: BUILD SUCCESS.
+- Executable JAR generated successfully.
+
+Identified sensitive-input logging as a potential
+security concern during validation failure testing.
 
 No paid services were used.
