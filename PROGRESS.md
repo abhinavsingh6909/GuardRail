@@ -3,7 +3,7 @@
 ## Current Status
 
 - Start date: 2026-12-09
-- Current development day: 3
+- Current development day: 4
 - Current phase: Application foundation
 - Application status: Running locally
 
@@ -34,17 +34,16 @@
 
 ## Current Tasks
 
-- [x] Configure validation dependencies
-- [x] Create request and response DTOs
-- [x] Define LLM provider interface
-- [x] Implement simulated LLM provider
-- [x] Implement gateway service
-- [x] Implement POST chat endpoint
-- [x] Restrict server to local connections
-- [x] Verify six manual API tests
-- [x] Implement six automated API tests
+- [x] Create standardized API error DTO
+- [x] Implement request ID filter
+- [x] Implement MDC context management
+- [x] Implement centralized exception handling
+- [x] Prevent raw prompt logging in tested error paths
+- [x] Verify five manual API tests
+- [x] Implement four new automated tests
+- [x] Verify all ten automated tests pass
 - [x] Verify Maven clean build
-- [x] Commit and push Day 3 implementation
+- [x] Commit and push Day 4 implementation
 
 ## Implemented Features
 
@@ -57,6 +56,12 @@
 - Simulated LLM provider
 - Constructor dependency injection
 - Automated MockMvc integration tests
+- Standardized API error responses
+- Server-generated UUID request identifiers
+- Request correlation using MDC
+- Centralized validation exception handling
+- Safe logging for tested input-error paths
+- Security regression tests using OutputCaptureExtension
 
 ## Architecture Decisions
 
@@ -72,6 +77,13 @@
 - Constructor injection for required dependencies.
 - MockMvc for automated MVC integration testing.
 - Local-only HTTP binding until authentication exists.
+- Centralized exception handling using RestControllerAdvice.
+- Stable application-specific error codes.
+- Server-generated UUIDs for request correlation.
+- Servlet filters for request context initialization.
+- MDC cleanup and restoration using finally.
+- Controlled logging fields instead of raw exception contents.
+- Automated verification of sensitive-data protection.
 
 ## Known Limitations
 
@@ -79,21 +91,22 @@
 - No authentication or tenant isolation.
 - No PostgreSQL or Redis integration.
 - No budget enforcement or rate limiting.
-- Default API errors lack application-specific codes.
-- Validation errors can expose rejected input in logs.
-- Prompt length is limited by string length, not tokens.
+- Only validation and malformed-body errors have
+  standardized application-specific responses.
+- MDC context does not automatically propagate
+  across asynchronous execution.
 - Mockito dynamically attaches a Java agent.
-- MockMvc tests do not exercise real network connections.
+- Comprehensive logging and security audit pending.
 
 ## Next Development Session
 
-Day 4 - Error handling and safe logging.
+Day 5 - Provider failure simulation.
 
-- Introduce structured API error responses.
-- Implement centralized exception handling.
-- Prevent sensitive prompt content from entering logs.
-- Introduce request correlation identifiers.
-- Extend automated tests for error responses.
+- Simulate controlled provider failures.
+- Simulate provider response latency.
+- Introduce provider-specific exceptions.
+- Map provider failures to appropriate HTTP responses.
+- Extend automated failure-handling tests.
 
 ## Development Log
 
@@ -137,5 +150,26 @@ Verification:
 
 Identified sensitive-input logging as a potential
 security concern during validation failure testing.
+
+No paid services were used.
+
+### Day 4 - 2026-12-13
+
+Implemented centralized API exception handling,
+server-generated request IDs, MDC context management,
+and safe logging for input-related failures.
+
+Resolved the sensitive-prompt logging concern
+identified during Day 3 validation testing.
+
+Verification:
+
+- Manual API tests: 5/5 passed.
+- Automated tests: 10/10 passed.
+- Maven clean verify: BUILD SUCCESS.
+- Request IDs match across response headers,
+  error bodies, and application logs.
+- Confidential test markers absent from tested
+  error responses and captured console logs.
 
 No paid services were used.
