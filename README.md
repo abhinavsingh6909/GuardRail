@@ -32,13 +32,20 @@ gateway between client applications and LLM providers.
 - Server-generated UUID request identifiers
 - Request correlation using MDC
 - Safe logging for validation and malformed-body errors
-- Fifteen automated tests covering API behavior,
-  security regressions, and provider failures
+- Twenty-one automated tests covering API behavior,
+  security regressions, provider failures, and database integrity
 - Configurable provider failure simulation
 - Artificial provider latency injection
 - Typed provider exceptions
 - Centralized upstream failure handling
 - Cooperative thread interruption handling
+- PostgreSQL persistence infrastructure
+- Docker Compose database environment
+- Flyway version-controlled database migrations
+- Organization and API key database schema
+- Database constraints and indexed API key hashes
+- HikariCP database connection pooling
+- Isolated PostgreSQL integration testing using Testcontainers
 
 ## Planned Features
 
@@ -53,21 +60,23 @@ gateway between client applications and LLM providers.
 - Performance benchmarking
 - Continuous integration
 
-## Technology Stack
-
-| Technology     | Purpose                                  |
-| -------------- | ---------------------------------------- |
-| Java 25        | Programming language                     |
-| Spring Boot 4  | Backend framework                        |
-| Maven          | Build and dependency management          |
-| PostgreSQL     | Persistent storage and billing (planned) |
-| Redis          | Rate limiting and caching (planned)      |
-| Docker Compose | Local infrastructure (planned)           |
-| JUnit          | Automated testing                        |
-| MockMvc        | API integration testing                  |
-| AssertJ        | Test assertions                          |
-| SLF4J          | Application logging                      |
-| GitHub Actions | Continuous integration (planned)         |
+| Technology     | Purpose                               |
+| -------------- | ------------------------------------- |
+| Java 25        | Programming language                  |
+| Spring Boot 4  | Backend framework                     |
+| Maven          | Build and dependency management       |
+| PostgreSQL 16  | Persistent storage                    |
+| Spring JDBC    | Database access                       |
+| HikariCP       | Database connection pooling           |
+| Flyway         | Database schema migrations            |
+| Docker Compose | Local infrastructure                  |
+| Redis          | Rate limiting and caching (planned)   |
+| JUnit          | Automated testing                     |
+| MockMvc        | API integration testing               |
+| AssertJ        | Test assertions                       |
+| Testcontainers | Isolated database integration testing |
+| SLF4J          | Application logging                   |
+| GitHub Actions | Continuous integration (planned)      |
 
 ## Engineering Principles
 
@@ -86,6 +95,7 @@ gateway between client applications and LLM providers.
 
 - Java 25
 - Maven
+- Docker with Docker Compose
 
 ### Clone the repository
 
@@ -93,6 +103,21 @@ gateway between client applications and LLM providers.
 git clone https://github.com/abhinavsingh6909/GuardRail.git
 cd GuardRail
 ```
+
+### Start PostgreSQL
+
+```bash
+docker compose up -d --wait
+```
+
+PostgreSQL is exposed locally on port 5433.
+
+The database uses a persistent Docker volume.
+Flyway automatically applies database migrations
+when GuardRail starts.
+
+Default database credentials are intended exclusively
+for local development.
 
 ### Run locally
 
@@ -272,6 +297,53 @@ Simulation settings are applied at application startup.
 Automatic retries, timeouts, circuit breakers,
 and provider failover are not yet implemented.
 
+## Database Architecture
+
+GuardRail uses PostgreSQL as its persistent data store
+and Spring JDBC for explicit SQL-based database access.
+
+### Database Tables
+
+| Table                 | Responsibility                           |
+| --------------------- | ---------------------------------------- |
+| organizations         | Organization identity and monthly budget |
+| api_keys              | Organization-associated API key hashes   |
+| flyway_schema_history | Applied database migration history       |
+
+The schema enforces:
+
+- UUID primary keys.
+- Foreign-key relationships.
+- Unique API key hashes.
+- SHA-256 hexadecimal hash format.
+- Non-negative financial budgets.
+- Indexed organization and API key lookups.
+
+Financial values use NUMERIC(19,6) rather than
+binary floating-point data types.
+
+The API key schema stores hashes instead of raw keys.
+Key generation and authentication are pending.
+
+### Database Configuration
+
+| Environment Variable  | Local Default                              |
+| --------------------- | ------------------------------------------ |
+| GUARDRAIL_DB_URL      | jdbc:postgresql://127.0.0.1:5433/guardrail |
+| GUARDRAIL_DB_USER     | guardrail                                  |
+| GUARDRAIL_DB_PASSWORD | guardrail_local_dev                        |
+
+The default password is for local development only.
+
+### Database Migrations
+
+Database migrations are maintained in:
+
+`src/main/resources/db/migration/`
+
+Applied migrations must not be modified.
+Schema changes require new versioned migrations.
+
 ## Testing
 
 ### Run automated tests
@@ -286,19 +358,25 @@ mvn test
 mvn clean verify
 ```
 
-### Latest Verification Results
+Docker must be running before executing automated tests.
 
-| Verification                  | Result        |
-| ----------------------------- | ------------- |
-| Automated tests               | 15/15 passed  |
-| Manual functional HTTP checks | 4/4 passed    |
-| Latency simulation experiment | Passed        |
-| Test failures                 | 0             |
-| Test errors                   | 0             |
-| Skipped tests                 | 0             |
-| Maven clean verify            | BUILD SUCCESS |
+Database integration tests use isolated PostgreSQL
+containers managed by Testcontainers rather than
+the persistent development database.
 
-Last verified: December 14, 2026.
+| Verification                      | Result               |
+| --------------------------------- | -------------------- |
+| Automated tests                   | 21/21 passed         |
+| Database integration tests        | 6/6 passed           |
+| Manual endpoint regression checks | 2/2 passed           |
+| Flyway migration                  | Successfully applied |
+| PostgreSQL container              | Healthy              |
+| Test failures                     | 0                    |
+| Test errors                       | 0                    |
+| Skipped tests                     | 0                    |
+| Maven clean verify                | BUILD SUCCESS        |
+
+Last verified: December 15, 2026.
 
 The current automated test suite covers:
 
@@ -323,6 +401,7 @@ The current automated test suite covers:
 - [ADR-001: Safe API Error Handling and Request Correlation](docs/decisions/ADR-001-safe-error-handling.md)
 - [ADR-002: Deterministic Provider Failure Simulation](docs/decisions/ADR-002-provider-failure-simulation.md)
 - [Experiment 001: Provider Latency Simulation](docs/benchmarks/001-provider-latency-simulation.md)
+- [ADR-003: PostgreSQL Persistence](docs/decisions/ADR-003-postgresql-persistence.md)
 
 Architecture decisions, technical experiments, and
 performance benchmark results are maintained in `docs/`.
@@ -331,13 +410,14 @@ performance benchmark results are maintained in `docs/`.
 
 Currently under active development.
 
-The initial simulated gateway, request validation,
-structured error handling, request correlation,
-and automated testing foundation are implemented.
+The application foundation, simulated provider,
+request validation, safe error handling, request
+correlation, provider failure simulation, and
+PostgreSQL database infrastructure are implemented.
 
-Database integration, authentication, budget enforcement,
-distributed rate limiting, caching, and provider failover
-are planned for subsequent development phases.
+Multi-tenant authentication, token accounting,
+budget enforcement, distributed rate limiting,
+caching, and provider failover remain under development.
 
-The application is currently intended for local development
+The application is intended for local development
 and testing, not production use.

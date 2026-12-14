@@ -1,122 +1,162 @@
-# GuardRail - Development Roadmap
+# GuardRail Development Roadmap
 
-## Phase 1: Application Foundation
+## Objective
 
-Days 1-6
+Build a cost-aware, multi-tenant AI API gateway
+with secure authentication, financial correctness,
+distributed rate limiting, caching, and provider resilience.
 
-- [x] Environment and repository setup
-- [x] Spring Boot application initialization
-- [x] Project structure and configuration
-- [x] HTTP request and response handling
+## Development Schedule
+
+Start date: 2026-12-09
+Target completion: 2026-12-23
+
+Core functionality and correctness take priority
+over experimental features and schedule targets.
+
+## Phase 1 - Application Foundation
+
+Days 1-5
+
+- [x] Development environment and repository setup
+- [x] Spring Boot application foundation
+- [x] Versioned REST endpoints
+- [x] Request validation
+- [x] Provider abstraction
 - [x] Simulated LLM provider
-- [x] Basic gateway endpoint
-- [x] Initial automated tests
-- [x] Structured error handling and safe logging
-- [x] Request correlation and provider failure simulation
-- [ ] Foundation review
+- [x] Automated API testing
+- [x] Structured exception handling
+- [x] Safe application logging
+- [x] Request correlation
+- [x] Provider failure simulation
+- [x] Configurable artificial latency
 
-## Phase 2: Multi-Tenant Authentication
+## Phase 2 - Database Infrastructure
 
-Days 7-13
+Day 6
 
-- [ ] PostgreSQL configuration
-- [ ] Database schema and migrations
-- [ ] Organization management
-- [ ] Secure API key generation
-- [ ] API key hashing and indexed lookup
-- [ ] Authentication and authorization
+- [x] PostgreSQL Docker Compose environment
+- [x] Spring JDBC integration
+- [x] HikariCP connection pooling
+- [x] Flyway database migrations
+- [x] Organization schema
+- [x] API key schema
+- [x] Database constraints and indexes
+- [x] Testcontainers integration
+- [x] Database integrity tests
+
+## Phase 3 - Multi-Tenant Authentication
+
+Day 7
+
+- [ ] Organization onboarding
+- [ ] Secure random API key generation
+- [ ] SHA-256 API key hashing
+- [ ] Indexed authentication
+- [ ] Authenticated tenant context
+- [ ] API key revocation
 - [ ] Tenant isolation tests
 
-## Phase 3: Budget Enforcement and Billing
+## Phase 4 - Token Accounting and Billing
 
-Days 14-23
+Day 8
 
-- [ ] Token usage and pricing model
-- [ ] Precise monetary calculations
+- [ ] Simulated token accounting
+- [ ] Configurable pricing engine
+- [ ] Precise financial calculations
 - [ ] Billing ledger
-- [ ] Budget reservation
-- [ ] Transaction management
+- [ ] Organization usage tracking
+- [ ] Billing correctness tests
+
+## Phase 5 - Budget Enforcement
+
+Day 9
+
+- [ ] Budget reservations
+- [ ] Budget settlement
+- [ ] Transactional budget enforcement
+- [ ] Database row-level locking
 - [ ] Concurrent request handling
-- [ ] Cost settlement and reconciliation
-- [ ] Idempotency and failure handling
-- [ ] Budget enforcement tests
+- [ ] Reservation recovery policy
+- [ ] Concurrent overspending prevention tests
 
-## Phase 4: Distributed Rate Limiting
+## Phase 6 - Distributed Rate Limiting
 
-Days 24-31
+Day 10
 
-- [ ] Redis configuration
-- [ ] Rate limiting algorithm selection
+- [ ] Redis infrastructure
 - [ ] Request rate limiting
 - [ ] Token rate limiting
-- [ ] Atomic Redis Lua scripts
-- [ ] Concurrent traffic tests
-- [ ] Redis failure handling
+- [ ] Atomic Lua operations
+- [ ] Tenant-specific limits
+- [ ] Distributed concurrency tests
 
-## Phase 5: Response Caching
+## Phase 7 - Response Caching
 
-Days 32-39
+Day 11
 
-- [ ] Cache key design
-- [ ] Exact-match caching
+- [ ] Exact-match response caching
+- [ ] Tenant-isolated cache keys
 - [ ] Cache expiration
-- [ ] Tenant-specific cache isolation
-- [ ] Cache eligibility rules
-- [ ] Latency and cache hit measurements
-- [ ] Semantic caching prototype (stretch goal)
+- [ ] Cache hit and miss tracking
+- [ ] Cache correctness tests
+- [ ] Cost-saving measurements
+- [ ] Experimental semantic caching
 
-## Phase 6: Provider Resilience
+## Phase 8 - Provider Resilience
 
-Days 40-46
+Day 12
 
-- [ ] Common provider interface
-- [ ] Multiple simulated providers
-- [ ] External provider adapters
-- [ ] Request timeouts
+- [ ] Multi-provider routing
+- [ ] Provider-specific adapters
+- [ ] Timeout enforcement
 - [ ] Circuit breakers
-- [ ] Controlled failover
-- [ ] Virtual thread experiments (stretch goal)
+- [ ] Controlled retry policies
+- [ ] Automatic provider failover
+- [ ] Failure recovery tests
 
-## Phase 7: Testing and Observability
+## Phase 9 - Observability and Performance
 
-Days 47-54
+Day 13
 
-- [ ] Integration testing
-- [ ] Concurrency testing
-- [ ] Load testing
 - [ ] Application metrics
-- [ ] Structured logging
-- [ ] Failure simulation
-- [ ] Reproducible performance benchmarks
-- [ ] GitHub Actions CI
+- [ ] Request latency measurements
+- [ ] Throughput measurements
+- [ ] Concurrent load testing
+- [ ] Virtual thread experiments
+- [ ] Reproducible performance reports
 
-## Phase 8: Documentation and Release
+## Phase 10 - Release
 
-Days 55-60
+Day 14
 
+- [ ] Final integration tests
+- [ ] GitHub Actions continuous integration
+- [ ] Docker application packaging
+- [ ] Security and correctness review
 - [ ] Architecture documentation
-- [ ] Docker Compose installation workflow
-- [ ] API usage examples
-- [ ] Security and limitations review
-- [ ] Python and TypeScript client examples
-- [ ] Demonstration video
-- [ ] Public project release
+- [ ] Reproducible setup instructions
+- [ ] Technical demonstration
+- [ ] Initial release
 
-## Priorities
+## Engineering Requirements
 
-### Essential
+- Correctness before optimization.
+- Secure tenant isolation.
+- No raw credentials in persistent storage or logs.
+- Atomic financial operations.
+- Automated regression testing.
+- Reproducible experimental results.
+- No unsupported performance claims.
+- Explicit documentation of limitations.
 
-Authentication, tenant isolation, budget enforcement,
-distributed rate limiting, exact caching, provider
-resilience, automated testing, and documentation.
+## Future Improvements
 
-### Stretch Goals
+Features that cannot be completed safely within the
+initial release schedule will be deferred.
 
-- Semantic caching
-- Advanced virtual thread benchmarks
-- Graphical usage dashboard
-- Public cloud deployment
-- Live LLM provider demonstrations
-
-Stretch goals must not compromise correctness,
-security, or completion of essential functionality.
+- Real LLM provider integrations
+- Advanced semantic caching
+- Administrative dashboard
+- Distributed tracing
+- Cloud deployment
