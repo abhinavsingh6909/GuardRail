@@ -1,0 +1,16 @@
+{
+  "properties": [
+    {
+      "name": "guardrail.provider.mode",
+      "type": "io.github.abhinavsingh6909.guardrail.provider.SimulationMode",
+      "description": "Operating mode of the simulated LLM provider.",
+      "defaultValue": "SUCCESS"
+    },
+    {
+      "name": "guardrail.provider.delay-ms",
+      "type": "java.lang.Long",
+      "description": "Artificial provider latency in milliseconds, from 0 to 10000.",
+      "defaultValue": 0
+    }
+  ]
+}

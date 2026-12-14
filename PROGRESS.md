@@ -3,9 +3,9 @@
 ## Current Status
 
 - Start date: 2026-12-09
-- Current development day: 4
+- Current development day: 5
 - Current phase: Application foundation
-- Application status: Running locally
+- Application status: Verified locally
 
 ## Development Environment
 
@@ -34,16 +34,19 @@
 
 ## Current Tasks
 
-- [x] Create standardized API error DTO
-- [x] Implement request ID filter
-- [x] Implement MDC context management
-- [x] Implement centralized exception handling
-- [x] Prevent raw prompt logging in tested error paths
-- [x] Verify five manual API tests
-- [x] Implement four new automated tests
-- [x] Verify all ten automated tests pass
+- [x] Define provider simulation modes
+- [x] Implement custom provider exceptions
+- [x] Introduce externalized provider configuration
+- [x] Implement configurable artificial latency
+- [x] Validate provider configuration
+- [x] Preserve thread interruption status
+- [x] Implement centralized provider error handling
+- [x] Verify manual provider failure scenarios
+- [x] Complete latency simulation experiment
+- [x] Implement five new automated tests
+- [x] Verify all fifteen automated tests pass
 - [x] Verify Maven clean build
-- [x] Commit and push Day 4 implementation
+- [x] Commit and push Day 5 implementation
 
 ## Implemented Features
 
@@ -62,6 +65,12 @@
 - Centralized validation exception handling
 - Safe logging for tested input-error paths
 - Security regression tests using OutputCaptureExtension
+- Configurable provider failure simulation
+- Artificial provider latency injection
+- Typed provider failure reasons
+- Structured HTTP 503 provider error responses
+- Cooperative thread interruption handling
+- Standalone MockMvc failure tests
 
 ## Architecture Decisions
 
@@ -84,6 +93,15 @@
 - MDC cleanup and restoration using finally.
 - Controlled logging fields instead of raw exception contents.
 - Automated verification of sensitive-data protection.
+- Enum-based provider simulation modes.
+- Custom unchecked exceptions for provider failures.
+- Externalized immutable startup configuration.
+- Fail-fast validation of provider settings.
+- Restoration of interrupted thread status.
+- HTTP 503 for shared upstream capacity failures.
+- Standalone MockMvc tests for controlled scenarios.
+- No automatic retries until billing implications
+  and retry safety are addressed.
 
 ## Known Limitations
 
@@ -91,22 +109,28 @@
 - No authentication or tenant isolation.
 - No PostgreSQL or Redis integration.
 - No budget enforcement or rate limiting.
-- Only validation and malformed-body errors have
-  standardized application-specific responses.
-- MDC context does not automatically propagate
-  across asynchronous execution.
+- No actual upstream HTTP timeout enforcement.
+- No automatic retries or provider failover.
+- No circuit breaker implementation.
+- Simulation configuration requires a restart.
+- Status endpoint does not verify dependency health.
+- MDC propagation across asynchronous execution
+  requires additional implementation.
 - Mockito dynamically attaches a Java agent.
-- Comprehensive logging and security audit pending.
+- Comprehensive security audit pending.
+- Latency experiment uses single observations
+  rather than statistical performance measurements.
 
 ## Next Development Session
 
-Day 5 - Provider failure simulation.
+Day 6 - Application foundation review.
 
-- Simulate controlled provider failures.
-- Simulate provider response latency.
-- Introduce provider-specific exceptions.
-- Map provider failures to appropriate HTTP responses.
-- Extend automated failure-handling tests.
+- Review application architecture and code quality.
+- Review automated testing infrastructure.
+- Review configuration management.
+- Review known technical debt.
+- Verify project documentation.
+- Prepare for PostgreSQL and multi-tenant authentication.
 
 ## Development Log
 
@@ -171,5 +195,37 @@ Verification:
   error bodies, and application logs.
 - Confidential test markers absent from tested
   error responses and captured console logs.
+
+No paid services were used.
+
+### Day 5 - 2026-12-14
+
+Implemented configurable simulated provider behavior,
+including upstream rate limiting, provider outages,
+and artificial response latency.
+
+Introduced typed provider exceptions, fail-fast
+configuration validation, and cooperative thread
+interruption handling.
+
+Extended centralized exception handling to support
+provider-specific HTTP 503 responses.
+
+Verification:
+
+- Manual functional HTTP checks: 4/4 passed.
+- Automated tests: 15/15 passed.
+- Maven clean verify: BUILD SUCCESS.
+- Executable JAR generated successfully.
+
+Latency simulation experiment:
+
+- Configured artificial delay: 1500 ms.
+- Baseline response time: 70.960 ms.
+- Delayed response time: 1593.852 ms.
+- Observed difference: 1522.892 ms.
+
+Measurements represent individual local requests,
+not production performance benchmarks.
 
 No paid services were used.

@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -23,7 +24,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidationError() {
 
-        return badRequest(
+        return error(
+            HttpStatus.BAD_REQUEST,
             "VALIDATION_FAILED",
             "Prompt must be non-blank and at most 4000 characters."
         );
@@ -32,14 +34,43 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiError> handleInvalidRequestBody() {
 
-        return badRequest(
+        return error(
+            HttpStatus.BAD_REQUEST,
             "INVALID_REQUEST_BODY",
             "Request body is missing or invalid."
         );
     }
 
-    private ResponseEntity<ApiError> badRequest(
-            String code, String message) {
+    @ExceptionHandler(ProviderException.class)
+    public ResponseEntity<ApiError> handleProviderError(
+            ProviderException exception) {
+
+        return switch (exception.getReason()) {
+
+            case RATE_LIMITED -> error(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "PROVIDER_RATE_LIMITED",
+                "The upstream provider is currently rate limited."
+            );
+
+            case UNAVAILABLE -> error(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "PROVIDER_UNAVAILABLE",
+                "The upstream provider is currently unavailable."
+            );
+
+            case INTERRUPTED -> error(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "PROVIDER_INTERRUPTED",
+                "Provider processing was interrupted."
+            );
+        };
+    }
+
+    private ResponseEntity<ApiError> error(
+            HttpStatus status,
+            String code,
+            String message) {
 
         String requestId = MDC.get(RequestIdFilter.REQUEST_ID);
 
@@ -50,6 +81,6 @@ public class GlobalExceptionHandler {
 
         ApiError error = new ApiError(code, message, requestId);
 
-        return ResponseEntity.badRequest().body(error);
+        return ResponseEntity.status(status).body(error);
     }
 }

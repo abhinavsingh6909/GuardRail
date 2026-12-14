@@ -32,7 +32,13 @@ gateway between client applications and LLM providers.
 - Server-generated UUID request identifiers
 - Request correlation using MDC
 - Safe logging for validation and malformed-body errors
-- Ten automated API integration tests
+- Fifteen automated tests covering API behavior,
+  security regressions, and provider failures
+- Configurable provider failure simulation
+- Artificial provider latency injection
+- Typed provider exceptions
+- Centralized upstream failure handling
+- Cooperative thread interruption handling
 
 ## Planned Features
 
@@ -173,10 +179,13 @@ Expected response (HTTP 400):
 
 Supported application error codes:
 
-| HTTP Status | Error Code           | Description                        |
-| ----------- | -------------------- | ---------------------------------- |
-| 400         | VALIDATION_FAILED    | Request validation failed          |
-| 400         | INVALID_REQUEST_BODY | Missing or unreadable request body |
+| HTTP Status | Error Code            | Description                        |
+| ----------- | --------------------- | ---------------------------------- |
+| 400         | VALIDATION_FAILED     | Request validation failed          |
+| 400         | INVALID_REQUEST_BODY  | Missing or unreadable request body |
+| 503         | PROVIDER_UNAVAILABLE  | Upstream provider unavailable      |
+| 503         | PROVIDER_RATE_LIMITED | Upstream provider rate limited     |
+| 503         | PROVIDER_INTERRUPTED  | Provider processing interrupted    |
 
 ### Request Correlation
 
@@ -211,6 +220,58 @@ Automated regression tests verify that confidential test
 markers are absent from captured console logs and error
 responses for the tested validation and malformed-body paths.
 
+## Provider Failure Simulation
+
+GuardRail supports configurable provider behavior
+for deterministic, zero-cost reliability testing.
+
+### Simulation Modes
+
+| Mode         | Behavior                         |
+| ------------ | -------------------------------- |
+| SUCCESS      | Returns a simulated response     |
+| RATE_LIMITED | Simulates an upstream rate limit |
+| UNAVAILABLE  | Simulates an upstream outage     |
+
+### Configuration
+
+```properties
+guardrail.provider.mode=SUCCESS
+guardrail.provider.delay-ms=0
+```
+
+The artificial delay must be between 0 and 10000
+milliseconds.
+
+### Simulate a Provider Outage
+
+```bash
+mvn spring-boot:run \
+-Dspring-boot.run.arguments="--guardrail.provider.mode=UNAVAILABLE"
+```
+
+### Simulate Provider Rate Limiting
+
+```bash
+mvn spring-boot:run \
+-Dspring-boot.run.arguments="--guardrail.provider.mode=RATE_LIMITED"
+```
+
+### Simulate Provider Latency
+
+```bash
+mvn spring-boot:run \
+-Dspring-boot.run.arguments="--guardrail.provider.delay-ms=1500"
+```
+
+Provider failures return structured HTTP 503
+responses with request correlation identifiers.
+
+Simulation settings are applied at application startup.
+
+Automatic retries, timeouts, circuit breakers,
+and provider failover are not yet implemented.
+
 ## Testing
 
 ### Run automated tests
@@ -227,16 +288,17 @@ mvn clean verify
 
 ### Latest Verification Results
 
-| Verification                | Result        |
-| --------------------------- | ------------- |
-| Automated integration tests | 10/10 passed  |
-| Day 4 manual API tests      | 5/5 passed    |
-| Test failures               | 0             |
-| Test errors                 | 0             |
-| Skipped tests               | 0             |
-| Maven clean verify          | BUILD SUCCESS |
+| Verification                  | Result        |
+| ----------------------------- | ------------- |
+| Automated tests               | 15/15 passed  |
+| Manual functional HTTP checks | 4/4 passed    |
+| Latency simulation experiment | Passed        |
+| Test failures                 | 0             |
+| Test errors                   | 0             |
+| Skipped tests                 | 0             |
+| Maven clean verify            | BUILD SUCCESS |
 
-Last verified: December 13, 2026.
+Last verified: December 14, 2026.
 
 The current automated test suite covers:
 
@@ -249,12 +311,18 @@ The current automated test suite covers:
 - Server-generated request identifiers
 - Request ID consistency
 - Sensitive-data leakage regression testing
+- Provider unavailability
+- Upstream provider rate limiting
+- Invalid provider configuration
+- Thread interruption handling
 
 ## Documentation
 
 - [Development Roadmap](ROADMAP.md)
 - [Development Progress](PROGRESS.md)
 - [ADR-001: Safe API Error Handling and Request Correlation](docs/decisions/ADR-001-safe-error-handling.md)
+- [ADR-002: Deterministic Provider Failure Simulation](docs/decisions/ADR-002-provider-failure-simulation.md)
+- [Experiment 001: Provider Latency Simulation](docs/benchmarks/001-provider-latency-simulation.md)
 
 Architecture decisions, technical experiments, and
 performance benchmark results are maintained in `docs/`.
