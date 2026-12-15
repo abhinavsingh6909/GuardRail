@@ -5,15 +5,19 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import io.github.abhinavsingh6909.guardrail.dto.ApiError;
+import io.github.abhinavsingh6909.guardrail.dto.ChatRequest;
 import io.github.abhinavsingh6909.guardrail.filter.RequestIdFilter;
+import io.github.abhinavsingh6909.guardrail.tenant.TenantService;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -22,12 +26,21 @@ public class GlobalExceptionHandler {
         LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiError> handleValidationError() {
+    public ResponseEntity<ApiError> handleValidationError(
+            MethodArgumentNotValidException exception) {
+
+        boolean chatRequest =
+            exception.getBindingResult().getTarget()
+                instanceof ChatRequest;
+
+        String message = chatRequest
+            ? "Prompt must be non-blank and at most 4000 characters."
+            : "One or more request fields are invalid.";
 
         return error(
             HttpStatus.BAD_REQUEST,
             "VALIDATION_FAILED",
-            "Prompt must be non-blank and at most 4000 characters."
+            message
         );
     }
 
@@ -38,6 +51,38 @@ public class GlobalExceptionHandler {
             HttpStatus.BAD_REQUEST,
             "INVALID_REQUEST_BODY",
             "Request body is missing or invalid."
+        );
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiError> handleInvalidParameter() {
+
+        return error(
+            HttpStatus.BAD_REQUEST,
+            "INVALID_PARAMETER",
+            "A request parameter is invalid."
+        );
+    }
+
+    @ExceptionHandler(
+        TenantService.ResourceNotFoundException.class
+    )
+    public ResponseEntity<ApiError> handleResourceNotFound() {
+
+        return error(
+            HttpStatus.NOT_FOUND,
+            "RESOURCE_NOT_FOUND",
+            "The requested resource was not found."
+        );
+    }
+
+    @ExceptionHandler(DataAccessException.class)
+    public ResponseEntity<ApiError> handleDatabaseError() {
+
+        return error(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "DATABASE_UNAVAILABLE",
+            "The database operation could not be completed."
         );
     }
 
@@ -72,14 +117,16 @@ public class GlobalExceptionHandler {
             String code,
             String message) {
 
-        String requestId = MDC.get(RequestIdFilter.REQUEST_ID);
+        String requestId =
+            MDC.get(RequestIdFilter.REQUEST_ID);
 
         logger.warn(
             "Request rejected: code={}, requestId={}",
             code, requestId
         );
 
-        ApiError error = new ApiError(code, message, requestId);
+        ApiError error =
+            new ApiError(code, message, requestId);
 
         return ResponseEntity.status(status).body(error);
     }

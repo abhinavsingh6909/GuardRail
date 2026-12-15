@@ -23,6 +23,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
+import java.math.BigDecimal;
+
+import org.junit.jupiter.api.BeforeEach;
+
+import io.github.abhinavsingh6909.guardrail.tenant.TenantService;
+import io.github.abhinavsingh6909.guardrail.tenant.TenantDtos.OnboardRequest;
+
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(PostgresTestConfiguration.class)
@@ -31,6 +38,22 @@ class GatewayErrorTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+private TenantService tenantService;
+
+private String apiKey;
+
+@BeforeEach
+void createTestTenant() {
+
+    apiKey = tenantService.onboard(
+        new OnboardRequest(
+            "Gateway Error Test",
+            new BigDecimal("100.000000")
+        )
+    ).apiKey();
+}
 
     @Test
     void requestsShouldReceiveUniqueServerGeneratedIds()
@@ -73,6 +96,7 @@ class GatewayErrorTest {
 
         MvcResult result = mockMvc.perform(
                 post("/api/v1/chat")
+    .header("X-API-Key", apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
                         {"prompt":" "}
@@ -103,6 +127,7 @@ class GatewayErrorTest {
 
         MvcResult result = mockMvc.perform(
                 post("/api/v1/chat")
+    .header("X-API-Key", apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(body))
             .andExpect(status().isBadRequest())
@@ -137,6 +162,7 @@ class GatewayErrorTest {
 
         MvcResult result = mockMvc.perform(
                 post("/api/v1/chat")
+    .header("X-API-Key", apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(body))
             .andExpect(status().isBadRequest())

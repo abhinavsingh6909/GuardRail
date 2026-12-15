@@ -49,13 +49,13 @@ Day 6
 
 Day 7
 
-- [ ] Organization onboarding
-- [ ] Secure random API key generation
-- [ ] SHA-256 API key hashing
-- [ ] Indexed authentication
-- [ ] Authenticated tenant context
-- [ ] API key revocation
-- [ ] Tenant isolation tests
+- [x] Organization onboarding
+- [x] Secure random API key generation
+- [x] SHA-256 API key hashing
+- [x] Indexed authentication
+- [x] Authenticated tenant context
+- [x] API key revocation
+- [x] Tenant isolation tests
 
 ## Phase 4 - Token Accounting and Billing
 

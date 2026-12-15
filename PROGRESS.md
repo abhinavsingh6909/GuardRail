@@ -3,12 +3,12 @@
 ## Current Status
 
 - Start date: 2026-12-09
-- Current development day: 6
-- Current phase: Database infrastructure
+- Current development day: 7
+- Current phase: Multi-tenant authentication
 - Development strategy: Accelerated implementation
 - Target completion date: 2026-12-23
 - Application status: Verified locally
-- Automated tests: 21 passing
+- Automated tests: 36 passing
 
 ## Development Environment
 
@@ -37,18 +37,18 @@
 
 ## Current Tasks
 
-- [x] Configure PostgreSQL using Docker Compose
-- [x] Integrate Spring JDBC
-- [x] Configure HikariCP connection pooling
-- [x] Configure Flyway migrations
-- [x] Create organizations table
-- [x] Create API keys table
-- [x] Implement database constraints and indexes
-- [x] Configure PostgreSQL Testcontainers
-- [x] Implement six database integration tests
-- [x] Verify existing REST endpoints
-- [x] Verify all 21 automated tests
-- [x] Verify Maven clean build
+- [x] Integrate Spring Security
+- [x] Implement secure API key generation
+- [x] Implement SHA-256 API key hashing
+- [x] Implement administrator-controlled onboarding
+- [x] Implement database-backed authentication
+- [x] Establish authenticated tenant context
+- [x] Implement API key creation
+- [x] Implement API key revocation
+- [x] Protect gateway endpoints
+- [x] Verify tenant isolation
+- [x] Implement fifteen security integration tests
+- [x] Verify manual authentication scenarios
 
 ## Implemented Features
 
@@ -81,6 +81,14 @@
 - Organization and API key schema
 - Database integrity constraints
 - Isolated PostgreSQL integration testing
+- Stateless API key authentication
+- Administrator-controlled organization onboarding
+- Secure random credential generation
+- SHA-256 indexed API key authentication
+- Tenant-scoped resource authorization
+- API key issuance and revocation
+- Structured authentication and authorization errors
+- Security regression testing
 
 ## Architecture Decisions
 
@@ -120,34 +128,43 @@
 - Unique indexed API key hashes.
 - Version-controlled, forward-only schema migrations.
 - Real PostgreSQL integration tests using Testcontainers.
+- Spring Security for authentication and authorization.
+- 256-bit randomly generated API key secrets.
+- SHA-256 hashes instead of raw credential storage.
+- Separate administrator and tenant roles.
+- Default-deny endpoint authorization.
+- Authenticated principal as the source of tenant identity.
+- Tenant ownership checks within resource update queries.
+- Soft revocation using a revocation timestamp.
+- Environment-configured administrator credentials.
 
 ## Known Limitations
 
 - No real LLM provider integration.
-- Authentication and tenant isolation not yet enforced.
-- Secure API key generation not yet implemented.
 - No token accounting or billing ledger.
 - No concurrency-safe budget enforcement.
 - No Redis integration or distributed rate limiting.
 - No response caching.
 - No automatic retries, timeouts, or provider failover.
+- Single administrator credential.
+- No granular API key permissions.
+- No authentication throttling.
+- Production TLS configuration pending.
 - Comprehensive security audit pending.
-- Mockito dynamically attaches a Java agent.
+- Mockito dynamic Java agent warning.
 - Non-blocking Flyway repository metadata warning.
-- Production deployment configuration pending.
 
 ## Next Development Session
 
-Day 7 - Multi-tenant authentication.
+Day 8 - Token Accounting and Billing.
 
-- Implement organization onboarding.
-- Generate cryptographically secure API keys.
-- Hash API keys using SHA-256.
-- Implement indexed API key authentication.
-- Establish authenticated tenant context.
-- Implement API key revocation.
-- Protect gateway endpoints.
-- Verify tenant isolation and authentication behavior.
+- Implement simulated token accounting.
+- Implement configurable provider pricing.
+- Use BigDecimal for financial calculations.
+- Create billing ledger database migration.
+- Record organization-specific usage and costs.
+- Expose authenticated usage information.
+- Verify financial correctness through automated tests.
 
 ## Development Log
 
@@ -270,5 +287,33 @@ Verification:
 - Maven test: BUILD SUCCESS.
 - Maven clean verify: BUILD SUCCESS.
 - Executable JAR generated successfully.
+
+No paid services were used.
+
+### Day 7 - 2026-12-15
+
+Implemented multi-tenant authentication using Spring
+Security and PostgreSQL.
+
+Introduced administrator-controlled organization
+onboarding, cryptographically secure API keys,
+SHA-256 hashing, stateless authentication, tenant
+authorization, and API key revocation.
+
+Verification:
+
+- Fifteen new security integration tests passed.
+- Total automated tests: 36/36 passed.
+- Manual authentication checks passed.
+- Two development organizations created.
+- Three API keys issued, including one revoked key.
+- Stored SHA-256 hash manually verified.
+- Tenant identity spoofing rejected.
+- Cross-tenant key revocation prevented.
+- Revoked credentials rejected.
+- Local application verified using Java 25.
+
+The initial database startup failure was resolved
+by starting the PostgreSQL container.
 
 No paid services were used.

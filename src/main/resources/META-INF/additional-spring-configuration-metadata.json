@@ -11,6 +11,11 @@
       "type": "java.lang.Long",
       "description": "Artificial provider latency in milliseconds, from 0 to 10000.",
       "defaultValue": 0
+    },
+    {
+      "name": "guardrail.admin.key",
+      "type": "java.lang.String",
+      "description": "Administrator credential supplied through the GUARDRAIL_ADMIN_KEY environment variable."
     }
   ]
 }
