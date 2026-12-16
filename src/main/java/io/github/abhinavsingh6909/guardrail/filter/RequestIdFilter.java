@@ -20,6 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class RequestIdFilter extends OncePerRequestFilter {
 
     public static final String REQUEST_ID = "requestId";
+
     public static final String HEADER_NAME = "X-Request-Id";
 
     @Override
@@ -34,15 +35,23 @@ public class RequestIdFilter extends OncePerRequestFilter {
         String previousRequestId = MDC.get(REQUEST_ID);
 
         MDC.put(REQUEST_ID, requestId);
+
+        request.setAttribute(REQUEST_ID, requestId);
+
         response.setHeader(HEADER_NAME, requestId);
 
         try {
+
             filterChain.doFilter(request, response);
+
         } finally {
 
             if (previousRequestId == null) {
+
                 MDC.remove(REQUEST_ID);
+
             } else {
+
                 MDC.put(REQUEST_ID, previousRequestId);
             }
         }

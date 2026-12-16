@@ -13,6 +13,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -104,17 +106,29 @@ public class ApiKeyAuthenticationFilter
                 );
             }
 
-        } catch (DataAccessException e) {
+        } catch (DataAccessResourceFailureException
+        | TransientDataAccessException e) {
 
-            errorWriter.write(
-                response,
-                503,
-                "DATABASE_UNAVAILABLE",
-                "Authentication service is temporarily unavailable."
-            );
+    errorWriter.write(
+        response,
+        503,
+        "DATABASE_UNAVAILABLE",
+        "Authentication service is temporarily unavailable."
+    );
 
-            return;
-        }
+    return;
+
+} catch (DataAccessException e) {
+
+    errorWriter.write(
+        response,
+        500,
+        "DATABASE_OPERATION_FAILED",
+        "Authentication could not be completed."
+    );
+
+    return;
+}
 
         filterChain.doFilter(request, response);
     }

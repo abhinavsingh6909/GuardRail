@@ -2,17 +2,14 @@
 
 ## Objective
 
-Build a cost-aware, multi-tenant AI API gateway
-with secure authentication, financial correctness,
-distributed rate limiting, caching, and provider resilience.
+Build a cost-aware, multi-tenant AI API gateway with secure authentication, financial correctness, distributed rate limiting, caching, and provider resilience.
 
 ## Development Schedule
 
 Start date: 2026-12-09
 Target completion: 2026-12-23
 
-Core functionality and correctness take priority
-over experimental features and schedule targets.
+Core functionality and correctness take priority over experimental features and schedule targets.
 
 ## Phase 1 - Application Foundation
 
@@ -61,12 +58,17 @@ Day 7
 
 Day 8
 
-- [ ] Simulated token accounting
-- [ ] Configurable pricing engine
-- [ ] Precise financial calculations
-- [ ] Billing ledger
-- [ ] Organization usage tracking
-- [ ] Billing correctness tests
+- [x] Simulated token accounting
+- [x] Configurable pricing engine
+- [x] Precise financial calculations
+- [x] Flyway V2 billing ledger and cost constraints
+- [x] Organization usage tracking and authenticated monthly usage endpoint
+- [x] Billing correctness tests
+- [x] Explicit trusted tenant context in gateway service
+- [x] Database error classification improvement
+- [x] Authenticated simulated provider failure billing test
+
+Verified: 55/55 automated tests passing, Java 25, December 16, 2026.
 
 ## Phase 5 - Budget Enforcement
 
@@ -74,11 +76,13 @@ Day 9
 
 - [ ] Budget reservations
 - [ ] Budget settlement
-- [ ] Transactional budget enforcement
+- [ ] Transactional budget enforcement, including existing ledger costs
 - [ ] Database row-level locking
 - [ ] Concurrent request handling
-- [ ] Reservation recovery policy
+- [ ] Reservation recovery policy and month boundary semantics
 - [ ] Concurrent overspending prevention tests
+- [ ] Transaction failure and rollback tests
+- [ ] Review financial invariants and committed implementation
 
 ## Phase 6 - Distributed Rate Limiting
 
@@ -90,6 +94,7 @@ Day 10
 - [ ] Atomic Lua operations
 - [ ] Tenant-specific limits
 - [ ] Distributed concurrency tests
+- [ ] Authentication abuse protection
 
 ## Phase 7 - Response Caching
 
@@ -99,9 +104,9 @@ Day 11
 - [ ] Tenant-isolated cache keys
 - [ ] Cache expiration
 - [ ] Cache hit and miss tracking
-- [ ] Cache correctness tests
+- [ ] Cache correctness and isolation tests
 - [ ] Cost-saving measurements
-- [ ] Experimental semantic caching
+- [ ] Experimental semantic caching (stretch)
 
 ## Phase 8 - Provider Resilience
 
@@ -113,7 +118,7 @@ Day 12
 - [ ] Circuit breakers
 - [ ] Controlled retry policies
 - [ ] Automatic provider failover
-- [ ] Failure recovery tests
+- [ ] Failure recovery tests across the authenticated application
 
 ## Phase 9 - Observability and Performance
 
@@ -125,6 +130,7 @@ Day 13
 - [ ] Concurrent load testing
 - [ ] Virtual thread experiments
 - [ ] Reproducible performance reports
+- [ ] Request context and sensitive-log verification
 
 ## Phase 10 - Release
 
@@ -134,6 +140,10 @@ Day 14
 - [ ] GitHub Actions continuous integration
 - [ ] Docker application packaging
 - [ ] Security and correctness review
+- [ ] Last-key revocation policy and administrator-assisted recovery
+- [ ] HTTP body-size limits and safe unexpected error handling
+- [ ] Code formatting and import cleanup
+- [ ] Maven Wrapper, explicit license choice, and dependency security checks
 - [ ] Architecture documentation
 - [ ] Reproducible setup instructions
 - [ ] Technical demonstration
@@ -145,6 +155,7 @@ Day 14
 - Secure tenant isolation.
 - No raw credentials in persistent storage or logs.
 - Atomic financial operations.
+- Do not hold database locks during external provider calls.
 - Automated regression testing.
 - Reproducible experimental results.
 - No unsupported performance claims.
@@ -152,11 +163,12 @@ Day 14
 
 ## Future Improvements
 
-Features that cannot be completed safely within the
-initial release schedule will be deferred.
+Features that cannot be completed safely within the initial release schedule will be deferred.
 
-- Real LLM provider integrations
+- Real LLM provider integrations and charge reconciliation
+- Client-facing retry idempotency
+- Granular API key scopes
 - Advanced semantic caching
 - Administrative dashboard
 - Distributed tracing
-- Cloud deployment
+- Cloud deployment and production TLS

@@ -16,6 +16,18 @@
       "name": "guardrail.admin.key",
       "type": "java.lang.String",
       "description": "Administrator credential supplied through the GUARDRAIL_ADMIN_KEY environment variable."
+    },
+    {
+      "name": "guardrail.pricing.input-usd-per-million",
+      "type": "java.math.BigDecimal",
+      "description": "Simulated USD price per million input tokens.",
+      "defaultValue": 1.0
+    },
+    {
+      "name": "guardrail.pricing.output-usd-per-million",
+      "type": "java.math.BigDecimal",
+      "description": "Simulated USD price per million output tokens.",
+      "defaultValue": 2.0
     }
   ]
 }

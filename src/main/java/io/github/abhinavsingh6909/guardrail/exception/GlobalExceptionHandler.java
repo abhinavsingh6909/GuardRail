@@ -6,6 +6,12 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.TransientDataAccessException;
+
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionException;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -76,12 +82,29 @@ public class GlobalExceptionHandler {
         );
     }
 
-    @ExceptionHandler(DataAccessException.class)
-    public ResponseEntity<ApiError> handleDatabaseError() {
+    @ExceptionHandler({
+        DataAccessResourceFailureException.class,
+        TransientDataAccessException.class,
+        CannotCreateTransactionException.class
+    })
+    public ResponseEntity<ApiError> handleDatabaseUnavailable() {
 
         return error(
             HttpStatus.SERVICE_UNAVAILABLE,
             "DATABASE_UNAVAILABLE",
+            "The database operation is temporarily unavailable."
+        );
+    }
+
+    @ExceptionHandler({
+        DataAccessException.class,
+        TransactionException.class
+    })
+    public ResponseEntity<ApiError> handleDatabaseError() {
+
+        return error(
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            "DATABASE_OPERATION_FAILED",
             "The database operation could not be completed."
         );
     }
@@ -125,9 +148,7 @@ public class GlobalExceptionHandler {
             code, requestId
         );
 
-        ApiError error =
-            new ApiError(code, message, requestId);
-
-        return ResponseEntity.status(status).body(error);
+        return ResponseEntity.status(status)
+            .body(new ApiError(code, message, requestId));
     }
 }

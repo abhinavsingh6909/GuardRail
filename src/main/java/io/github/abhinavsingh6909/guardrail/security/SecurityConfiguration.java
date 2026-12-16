@@ -97,9 +97,10 @@ public class SecurityConfiguration {
                 ).hasRole("TENANT")
 
                 .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/v1/organization"
-                ).hasRole("TENANT")
+    HttpMethod.GET,
+    "/api/v1/organization",
+    "/api/v1/usage"
+).hasRole("TENANT")
 
                 .requestMatchers(
                     HttpMethod.DELETE,
