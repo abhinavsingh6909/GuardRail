@@ -1,25 +1,22 @@
-
 package io.github.abhinavsingh6909.guardrail.exception;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessException;
-
-import org.springframework.transaction.CannotCreateTransactionException;
-import org.springframework.transaction.TransactionException;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import io.github.abhinavsingh6909.guardrail.billing.BudgetService;
 import io.github.abhinavsingh6909.guardrail.dto.ApiError;
 import io.github.abhinavsingh6909.guardrail.dto.ChatRequest;
 import io.github.abhinavsingh6909.guardrail.filter.RequestIdFilter;
@@ -27,128 +24,73 @@ import io.github.abhinavsingh6909.guardrail.tenant.TenantService;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-
-    private static final Logger logger =
-        LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiError> handleValidationError(
-            MethodArgumentNotValidException exception) {
-
-        boolean chatRequest =
-            exception.getBindingResult().getTarget()
-                instanceof ChatRequest;
-
+    public ResponseEntity<ApiError> handleValidationError(MethodArgumentNotValidException exception) {
+        boolean chatRequest = exception.getBindingResult().getTarget() instanceof ChatRequest;
         String message = chatRequest
             ? "Prompt must be non-blank and at most 4000 characters."
             : "One or more request fields are invalid.";
-
-        return error(
-            HttpStatus.BAD_REQUEST,
-            "VALIDATION_FAILED",
-            message
-        );
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", message);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiError> handleInvalidRequestBody() {
-
-        return error(
-            HttpStatus.BAD_REQUEST,
-            "INVALID_REQUEST_BODY",
-            "Request body is missing or invalid."
-        );
+        return error(HttpStatus.BAD_REQUEST, "INVALID_REQUEST_BODY",
+            "Request body is missing or invalid.");
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiError> handleInvalidParameter() {
-
-        return error(
-            HttpStatus.BAD_REQUEST,
-            "INVALID_PARAMETER",
-            "A request parameter is invalid."
-        );
+        return error(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "A request parameter is invalid.");
     }
 
-    @ExceptionHandler(
-        TenantService.ResourceNotFoundException.class
-    )
+    @ExceptionHandler(TenantService.ResourceNotFoundException.class)
     public ResponseEntity<ApiError> handleResourceNotFound() {
-
-        return error(
-            HttpStatus.NOT_FOUND,
-            "RESOURCE_NOT_FOUND",
-            "The requested resource was not found."
-        );
+        return error(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "The requested resource was not found.");
     }
 
-    @ExceptionHandler({
-        DataAccessResourceFailureException.class,
-        TransientDataAccessException.class,
-        CannotCreateTransactionException.class
-    })
+    @ExceptionHandler(BudgetService.BudgetExceededException.class)
+    public ResponseEntity<ApiError> handleBudgetExceeded() {
+        return error(HttpStatus.TOO_MANY_REQUESTS, "BUDGET_EXCEEDED",
+            "The organization has insufficient available monthly budget.");
+    }
+
+    @ExceptionHandler(BudgetService.InvalidReservationException.class)
+    public ResponseEntity<ApiError> handleInvalidReservation() {
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "BUDGET_RESERVATION_INVALID",
+            "The budget reservation could not be settled safely.");
+    }
+
+    @ExceptionHandler({DataAccessResourceFailureException.class,
+        TransientDataAccessException.class, CannotCreateTransactionException.class})
     public ResponseEntity<ApiError> handleDatabaseUnavailable() {
-
-        return error(
-            HttpStatus.SERVICE_UNAVAILABLE,
-            "DATABASE_UNAVAILABLE",
-            "The database operation is temporarily unavailable."
-        );
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "DATABASE_UNAVAILABLE",
+            "The database operation is temporarily unavailable.");
     }
 
-    @ExceptionHandler({
-        DataAccessException.class,
-        TransactionException.class
-    })
+    @ExceptionHandler({DataAccessException.class, TransactionException.class})
     public ResponseEntity<ApiError> handleDatabaseError() {
-
-        return error(
-            HttpStatus.INTERNAL_SERVER_ERROR,
-            "DATABASE_OPERATION_FAILED",
-            "The database operation could not be completed."
-        );
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "DATABASE_OPERATION_FAILED",
+            "The database operation could not be completed.");
     }
 
     @ExceptionHandler(ProviderException.class)
-    public ResponseEntity<ApiError> handleProviderError(
-            ProviderException exception) {
-
+    public ResponseEntity<ApiError> handleProviderError(ProviderException exception) {
         return switch (exception.getReason()) {
-
-            case RATE_LIMITED -> error(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "PROVIDER_RATE_LIMITED",
-                "The upstream provider is currently rate limited."
-            );
-
-            case UNAVAILABLE -> error(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "PROVIDER_UNAVAILABLE",
-                "The upstream provider is currently unavailable."
-            );
-
-            case INTERRUPTED -> error(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "PROVIDER_INTERRUPTED",
-                "Provider processing was interrupted."
-            );
+            case RATE_LIMITED -> error(HttpStatus.SERVICE_UNAVAILABLE, "PROVIDER_RATE_LIMITED",
+                "The upstream provider is currently rate limited.");
+            case UNAVAILABLE -> error(HttpStatus.SERVICE_UNAVAILABLE, "PROVIDER_UNAVAILABLE",
+                "The upstream provider is currently unavailable.");
+            case INTERRUPTED -> error(HttpStatus.SERVICE_UNAVAILABLE, "PROVIDER_INTERRUPTED",
+                "Provider processing was interrupted.");
         };
     }
 
-    private ResponseEntity<ApiError> error(
-            HttpStatus status,
-            String code,
-            String message) {
-
-        String requestId =
-            MDC.get(RequestIdFilter.REQUEST_ID);
-
-        logger.warn(
-            "Request rejected: code={}, requestId={}",
-            code, requestId
-        );
-
-        return ResponseEntity.status(status)
-            .body(new ApiError(code, message, requestId));
+    private ResponseEntity<ApiError> error(HttpStatus status, String code, String message) {
+        String requestId = MDC.get(RequestIdFilter.REQUEST_ID);
+        logger.warn("Request rejected: code={}, requestId={}", code, requestId);
+        return ResponseEntity.status(status).body(new ApiError(code, message, requestId));
     }
 }

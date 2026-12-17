@@ -74,15 +74,17 @@ Verified: 55/55 automated tests passing, Java 25, December 16, 2026.
 
 Day 9
 
-- [ ] Budget reservations
-- [ ] Budget settlement
-- [ ] Transactional budget enforcement, including existing ledger costs
-- [ ] Database row-level locking
-- [ ] Concurrent request handling
-- [ ] Reservation recovery policy and month boundary semantics
-- [ ] Concurrent overspending prevention tests
-- [ ] Transaction failure and rollback tests
-- [ ] Review financial invariants and committed implementation
+- [x] Budget reservations
+- [x] Budget settlement
+- [x] Transactional budget enforcement, including existing ledger costs
+- [x] Database row-level locking
+- [x] Concurrent request handling
+- [x] Reservation recovery policy and month boundary semantics
+- [x] Concurrent overspending prevention tests
+- [x] Transaction failure and rollback tests
+- [ ] Review financial invariants and committed implementation after push
+
+Verified locally: 70/70 automated tests passing on Java 25, December 17, 2026. The 20-request HTTP experiment returned five HTTP 200 and fifteen HTTP 429 responses, with exact budget settlement, zero overspending, and zero outstanding reservations.
 
 ## Phase 6 - Distributed Rate Limiting
 

@@ -38,76 +38,25 @@ between client applications and LLM providers.
 - Server-generated UUID request IDs and MDC request correlation
 - Safe logging for tested input and credential rejection paths
 
-### Token Accounting and Billing
+### Billing and Budget Enforcement
 
-GuardRail currently estimates tokens using `ceil(UTF-8 byte length / 4)`
-for the submitted prompt and simulated response. An empty string estimates
-zero tokens. This is a deterministic simulation heuristic, not a model tokenizer.
+- Authenticated tenant and server-generated request identity passed explicitly to the gateway service
+- Deterministic UTF-8 byte-based simulated token estimation and configurable pricing
+- Exact `BigDecimal` cost calculations with 12 decimal places
+- Persistent request-level billing ledger with historical price snapshots
+- Database-enforced cost consistency and organization/API key ownership
+- Organization-wide monthly budget reservations, settlement, and release
+- PostgreSQL row-level locking to serialize competing financial decisions
+- Provider generation outside financial transactions
+- Authenticated current-month usage, reserved funds, and remaining budget
+- HTTP 429 `BUDGET_EXCEEDED` before provider generation when funds are insufficient
+- Separate error codes for database availability and other database-operation failures
 
-Default demonstration prices (not commercial provider prices):
-
-| Token type | USD per million tokens |
-| ---------- | ---------------------: |
-| Input      |               1.000000 |
-| Output     |               2.000000 |
-
-Cost is calculated using Java `BigDecimal`:
-
-```text
-costUsd = (inputTokens * inputPricePerMillion
-         + outputTokens * outputPricePerMillion) / 1000000
-```
-
-Prices must be non-negative, at most 1000000 USD per million tokens, and
-exactly representable at six decimal places. Costs are represented at twelve
-decimal places without rounding away sub-microdollar charges.
-
-```properties
-guardrail.pricing.input-usd-per-million=1.000000
-guardrail.pricing.output-usd-per-million=2.000000
-```
-
-Use `GUARDRAIL_INPUT_PRICE` and `GUARDRAIL_OUTPUT_PRICE` to override prices
-before startup. Each ledger row snapshots both prices so later configuration
-changes do not reinterpret historical charges.
-
-### Request Lifecycle
-
-1. Authenticate the API key and derive the trusted tenant principal.
-2. Validate the request and estimate input tokens.
-3. Invoke the simulated provider outside a database transaction.
-4. Estimate output tokens and calculate the exact simulated charge.
-5. Persist the billing row in a transaction using the server-generated request ID.
-6. Return the simulated response and usage after the ledger write succeeds.
-
-Rejected requests and simulated provider failures do not create successful
-billing records. If the ledger operation fails, the gateway returns an error
-instead of a successful chat response. No raw prompts, generated responses,
-or raw API keys are stored in the billing ledger.
-
-The unique request ID prevents duplicate ledger entries for the same internal
-request ID, but does not provide client-facing HTTP retry idempotency.
-A committed ledger entry may remain even if the client fails to receive the
-response. Real provider charges and reconciliation are outside the current scope.
-Monthly budgets are stored but not yet enforced.
-
-## Provider Failure Simulation
+### Provider Simulation
 
 - Configurable provider outages and upstream rate limiting
 - Artificial provider latency injection
 - Typed provider exceptions and cooperative thread interruption handling
-
-### Token Accounting and Billing
-
-- Authenticated tenant and request identity passed explicitly to the gateway service
-- Deterministic UTF-8 byte-based simulated token estimation
-- Configurable input and output prices per million tokens
-- Exact BigDecimal cost calculations with 12 decimal places
-- Persistent request-level billing ledger with price snapshots
-- Database-enforced cost consistency and organization/API key ownership
-- Authenticated current-month usage aggregation across an organization's keys
-- No successful billing records for rejected requests or simulated provider failures
-- Separate error codes for database availability and other database-operation failures
 
 ### Database and Testing
 
@@ -115,11 +64,10 @@ Monthly budgets are stored but not yet enforced.
 - Docker Compose database environment and Flyway migrations
 - Organization and API key schema with database constraints and indexes
 - Isolated PostgreSQL integration testing using Testcontainers
-- 55 passing automated tests covering API behavior, security, provider failures, database integrity, token estimation, and billing
+- 70 passing automated tests covering API behavior, security, provider failures, database integrity, billing, and budget enforcement
 
 ## Planned Features
 
-- Concurrency-safe budget enforcement
 - Distributed request and token rate limiting
 - Exact-match response caching
 - Semantic caching (experimental)
@@ -131,24 +79,24 @@ Monthly budgets are stored but not yet enforced.
 
 ## Technology Stack
 
-| Technology      | Purpose                               |
-| --------------- | ------------------------------------- |
-| Java 25         | Programming language                  |
-| Spring Boot 4   | Backend framework                     |
-| Spring Security | Authentication and authorization      |
-| Maven           | Build and dependency management       |
-| PostgreSQL 16   | Persistent storage                    |
-| Spring JDBC     | Database access                       |
-| HikariCP        | Database connection pooling           |
-| Flyway          | Database schema migrations            |
-| Docker Compose  | Local infrastructure                  |
-| Redis           | Rate limiting and caching (planned)   |
-| JUnit           | Automated testing                     |
-| MockMvc         | API integration testing               |
-| AssertJ         | Test assertions                       |
-| Testcontainers  | Isolated database integration testing |
-| SLF4J           | Application logging                   |
-| GitHub Actions  | Continuous integration (planned)      |
+| Technology | Purpose |
+| --- | --- |
+| Java 25 | Programming language |
+| Spring Boot 4 | Backend framework |
+| Spring Security | Authentication and authorization |
+| Maven | Build and dependency management |
+| PostgreSQL 16 | Persistent storage |
+| Spring JDBC | Database access |
+| HikariCP | Database connection pooling |
+| Flyway | Database schema migrations |
+| Docker Compose | Local infrastructure |
+| Redis | Rate limiting and caching (planned) |
+| JUnit | Automated testing |
+| MockMvc | API integration testing |
+| AssertJ | Test assertions |
+| Testcontainers | Isolated database integration testing |
+| SLF4J | Application logging |
+| GitHub Actions | Continuous integration (planned) |
 
 ## Engineering Principles
 
@@ -230,15 +178,15 @@ export GUARDRAIL_ADMIN_KEY="$(cat "$HOME/.guardrail/admin-key")"
 
 ### Endpoint Reference
 
-| Method | Endpoint                      | Required Access |
-| ------ | ----------------------------- | --------------- |
-| GET    | `/api/v1/status`              | Public          |
-| POST   | `/api/v1/admin/organizations` | Administrator   |
-| POST   | `/api/v1/chat`                | Tenant          |
-| GET    | `/api/v1/organization`        | Tenant          |
-| GET    | `/api/v1/usage`               | Tenant          |
-| POST   | `/api/v1/keys`                | Tenant          |
-| DELETE | `/api/v1/keys/{keyId}`        | Owning tenant   |
+| Method | Endpoint | Required Access |
+| --- | --- | --- |
+| GET | `/api/v1/status` | Public |
+| POST | `/api/v1/admin/organizations` | Administrator |
+| POST | `/api/v1/chat` | Tenant |
+| GET | `/api/v1/organization` | Tenant |
+| GET | `/api/v1/usage` | Tenant |
+| POST | `/api/v1/keys` | Tenant |
+| DELETE | `/api/v1/keys/{keyId}` | Owning tenant |
 
 Tenant authentication uses the `X-API-Key` header.
 Administrator authentication uses the `X-Admin-Key` header.
@@ -292,7 +240,7 @@ Example response (HTTP 201; placeholder values):
 The raw API key is returned only upon issuance. Only its SHA-256 hash is persisted.
 Store the issued key securely if it is needed in future sessions.
 The `API_KEY` shell variable is used in the following examples.
-The monthly budget is currently stored but not enforced.
+The monthly budget is enforced across all of the organization's API keys for bounded simulated requests.
 
 ### Chat Request
 
@@ -312,7 +260,7 @@ Expected response (HTTP 200):
   "usage": {
     "inputTokens": 2,
     "outputTokens": 8,
-    "costUsd": 0.000018,
+    "costUsd": 0.000018000000,
     "estimated": true
   }
 }
@@ -337,15 +285,18 @@ using the default simulation prices (December 2026 example):
   "successfulRequests": 1,
   "inputTokens": 2,
   "outputTokens": 8,
-  "costUsd": 0.000018,
-  "estimated": true
+  "costUsd": 0.000018000000,
+  "estimated": true,
+  "monthlyBudgetUsd": 100.000000000000,
+  "reservedUsd": 0.000000000000,
+  "remainingUsd": 99.999982000000
 }
 ```
 
 Usage covers the current UTC calendar month and all API keys belonging to the
 authenticated organization. A client-supplied organization ID cannot override
 that identity. An organization with no ledger entries in the current month
-receives zero usage; zero cost may serialize as `0E-12`.
+receives zero settled usage; pending reservations still reduce its available budget. Zero decimal amounts may serialize as `0E-12`. Remaining budget is clamped at zero. The endpoint reads totals in one SQL statement so they share a consistent committed snapshot.
 
 ### Organization Information
 
@@ -360,7 +311,7 @@ Expected response (HTTP 200):
 {
   "organizationId": "generated-uuid",
   "name": "StudyAI",
-  "monthlyBudgetUsd": 100.0
+  "monthlyBudgetUsd": 100.000000
 }
 ```
 
@@ -420,19 +371,21 @@ Expected response (HTTP 400):
 
 Supported application error codes:
 
-| HTTP Status | Error Code                | Description                                      |
-| ----------- | ------------------------- | ------------------------------------------------ |
-| 400         | VALIDATION_FAILED         | Request validation failed                        |
-| 400         | INVALID_REQUEST_BODY      | Missing or unreadable request body               |
-| 400         | INVALID_PARAMETER         | Invalid request parameter                        |
-| 401         | UNAUTHORIZED              | Missing, invalid, or revoked credentials         |
-| 403         | FORBIDDEN                 | Insufficient permissions                         |
-| 404         | RESOURCE_NOT_FOUND        | Resource missing or inaccessible                 |
-| 500         | DATABASE_OPERATION_FAILED | Other database or transaction operation failed   |
-| 503         | DATABASE_UNAVAILABLE      | Database resource or transient operation failure |
-| 503         | PROVIDER_UNAVAILABLE      | Upstream provider unavailable                    |
-| 503         | PROVIDER_RATE_LIMITED     | Upstream provider rate limited                   |
-| 503         | PROVIDER_INTERRUPTED      | Provider processing interrupted                  |
+| HTTP Status | Error Code | Description |
+| --- | --- | --- |
+| 400 | VALIDATION_FAILED | Request validation failed |
+| 400 | INVALID_REQUEST_BODY | Missing or unreadable request body |
+| 400 | INVALID_PARAMETER | Invalid request parameter |
+| 401 | UNAUTHORIZED | Missing, invalid, or revoked credentials |
+| 403 | FORBIDDEN | Insufficient permissions |
+| 404 | RESOURCE_NOT_FOUND | Resource missing or inaccessible |
+| 429 | BUDGET_EXCEEDED | Insufficient available monthly budget |
+| 500 | BUDGET_RESERVATION_INVALID | Reservation cannot be settled safely |
+| 500 | DATABASE_OPERATION_FAILED | Other database or transaction operation failed |
+| 503 | DATABASE_UNAVAILABLE | Database resource or transient operation failure |
+| 503 | PROVIDER_UNAVAILABLE | Upstream provider unavailable |
+| 503 | PROVIDER_RATE_LIMITED | Upstream provider rate limited |
+| 503 | PROVIDER_INTERRUPTED | Provider processing interrupted |
 
 ### Request Correlation
 
@@ -475,9 +428,9 @@ zero tokens. This is a deterministic simulation heuristic, not a model tokenizer
 Default demonstration prices (not commercial provider prices):
 
 | Token type | USD per million tokens |
-| ---------- | ---------------------: |
-| Input      |               1.000000 |
-| Output     |               2.000000 |
+| --- | ---: |
+| Input | 1.000000 |
+| Output | 2.000000 |
 
 Cost is calculated using Java `BigDecimal`:
 
@@ -499,35 +452,65 @@ Use `GUARDRAIL_INPUT_PRICE` and `GUARDRAIL_OUTPUT_PRICE` to override prices
 before startup. Each ledger row snapshots both prices so later configuration
 changes do not reinterpret historical charges.
 
+## Concurrency-Safe Budget Enforcement
+
+Each request reserves its maximum estimated cost before provider generation.
+The current simulated provider can determine its output byte bound from its
+fixed response prefix and prompt. The gateway rejects an output exceeding
+that bound, even when the configured price is zero.
+
+```text
+available = monthly budget - settled monthly cost - pending reservations
+```
+
 ### Request Lifecycle
 
-1. Authenticate the API key and derive the trusted tenant principal.
-2. Validate the request and estimate input tokens.
-3. Invoke the simulated provider outside a database transaction.
-4. Estimate output tokens and calculate the exact simulated charge.
-5. Persist the billing row in a transaction using the server-generated request ID.
-6. Return the simulated response and usage after the ledger write succeeds.
+1. Authenticate and validate the request; derive trusted tenant and request IDs.
+2. Estimate input tokens and a maximum output-token count; calculate the maximum cost.
+3. In a `READ_COMMITTED` transaction, lock the organization row with `SELECT ... FOR UPDATE`, obtain the current UTC accounting month from the database clock, and check settled and reserved totals in a subsequent statement.
+4. Reject an unaffordable request with HTTP 429 `BUDGET_EXCEEDED`, or insert a `RESERVED` record and commit.
+5. Call the provider outside financial transactions. Estimate actual output tokens and calculate the actual cost.
+6. In a second transaction, acquire the same organization lock, verify reservation ownership and state, ensure actual cost does not exceed the reservation, and atomically mark it `SETTLED` and insert the billing row.
+7. Return the response and usage after settlement commits. Unused reserved funds become available again.
 
-Rejected requests and simulated provider failures do not create successful
-billing records. If the ledger operation fails, the gateway returns an error
-instead of a successful chat response. No raw prompts, generated responses,
-or raw API keys are stored in the billing ledger.
+A provider or settlement failure triggers a release attempt in a separate
+transaction. Release affects only a matching `RESERVED` record, and never
+undoes a settled charge. If cleanup fails, the original error is preserved
+and a safe warning identifies the request ID.
 
-The unique request ID prevents duplicate ledger entries for the same internal
-request ID, but does not provide client-facing HTTP retry idempotency.
-A committed ledger entry may remain even if the client fails to receive the
-response. Real provider charges and reconciliation are outside the current scope.
-Monthly budgets are stored but not yet enforced.
+### Accounting Period and Concurrency
+
+- The reservation captures the UTC calendar month after acquiring the organization lock. Settlement records that same month even if the provider call crosses a month boundary.
+- All financial mutations in the application follow the same organization-row locking protocol. Different keys for one organization share the budget; other organizations have independent locks.
+- Existing ledger entries count toward the budget. V3 backfills their accounting month from their UTC creation time.
+- Ledger insertion and settlement roll back together if the transaction fails.
+- Budget rejection happens before provider generation; no successful ledger entry is created for rejected requests or failed simulated provider calls.
+- Unique request IDs and composite ownership foreign keys prevent duplicate records and mismatched tenant/key references. This is not client-facing retry idempotency.
+
+### Reservation Recovery
+
+A reservation has one of three states: `RESERVED`, `SETTLED`, or `RELEASED`.
+Abandoned reservations remain pending if the process crashes or cleanup
+cannot reach the database. They are not automatically expired, since releasing
+an active reservation would weaken the budget invariant. For local recovery,
+stop all application instances, verify no corresponding requests are active,
+reconcile each reservation with its ledger record, then release only confirmed
+abandoned reservations under the same locking protocol. Do not delete the
+ledger or database volume. Automated reconciliation is not yet implemented.
+
+The guarantee applies to the bounded simulated provider and cooperating
+application writers; it is not a guarantee of real provider charges. A
+committed charge may remain even if the client does not receive the response.
 
 ## Provider Failure Simulation
 
 GuardRail supports configurable provider behavior for deterministic, zero-cost reliability testing.
 
-| Mode         | Behavior                         |
-| ------------ | -------------------------------- |
-| SUCCESS      | Returns a simulated response     |
+| Mode | Behavior |
+| --- | --- |
+| SUCCESS | Returns a simulated response |
 | RATE_LIMITED | Simulates an upstream rate limit |
-| UNAVAILABLE  | Simulates an upstream outage     |
+| UNAVAILABLE | Simulates an upstream outage |
 
 Default configuration:
 
@@ -577,12 +560,13 @@ Automatic retries, upstream timeouts, circuit breakers, and provider failover ar
 
 GuardRail uses PostgreSQL as its persistent data store and Spring JDBC for explicit SQL-based database access.
 
-| Table                 | Responsibility                                                 |
-| --------------------- | -------------------------------------------------------------- |
-| organizations         | Organization identity and configured monthly budget            |
-| api_keys              | Organization-associated API key hashes and revocation status   |
-| billing_ledger        | Request-level simulated token usage, price snapshots, and cost |
-| flyway_schema_history | Applied database migration history                             |
+| Table | Responsibility |
+| --- | --- |
+| organizations | Organization identity and configured monthly budget |
+| api_keys | Organization-associated API key hashes and revocation status |
+| billing_ledger | Request-level simulated usage, price snapshots, cost, and accounting month |
+| budget_reservations | Maximum reserved cost, owning tenant/key, accounting month, and lifecycle state |
+| flyway_schema_history | Applied database migration history |
 
 One organization can have multiple API keys. Each key belongs to exactly one organization.
 The schema enforces UUID primary keys, foreign keys, unique API key hashes, SHA-256 hexadecimal hash format, and non-negative budgets.
@@ -593,20 +577,22 @@ used by the pricing engine.
 The billing ledger uses the server-generated request UUID as its primary key.
 A composite foreign key ensures that the recorded API key belongs to the
 recorded organization. Database checks reject negative token counts, invalid
-prices and inconsistent calculated costs. An organization/creation-time
-index supports tenant-specific monthly queries. Revoked API keys remain
-referenced by their historical billing entries.
+prices and inconsistent calculated costs. V3 adds a dedicated organization/month
+index for ledger aggregation and a partial index for pending reservations.
+The reservation table has a composite ownership foreign key and checks for
+non-negative amounts, valid month starts, and valid state/timestamp combinations.
+Revoked API keys remain referenced by their historical billing and reservation entries.
 
 ### Environment Configuration
 
-| Environment Variable   | Local Default                                 |
-| ---------------------- | --------------------------------------------- |
-| GUARDRAIL_DB_URL       | `jdbc:postgresql://127.0.0.1:5433/guardrail`  |
-| GUARDRAIL_DB_USER      | `guardrail`                                   |
-| GUARDRAIL_DB_PASSWORD  | `guardrail_local_dev`                         |
-| GUARDRAIL_ADMIN_KEY    | Empty (administrator authentication disabled) |
-| GUARDRAIL_INPUT_PRICE  | `1.000000` USD per million input tokens       |
-| GUARDRAIL_OUTPUT_PRICE | `2.000000` USD per million output tokens      |
+| Environment Variable | Local Default |
+| --- | --- |
+| GUARDRAIL_DB_URL | `jdbc:postgresql://127.0.0.1:5433/guardrail` |
+| GUARDRAIL_DB_USER | `guardrail` |
+| GUARDRAIL_DB_PASSWORD | `guardrail_local_dev` |
+| GUARDRAIL_ADMIN_KEY | Empty (administrator authentication disabled) |
+| GUARDRAIL_INPUT_PRICE | `1.000000` USD per million input tokens |
+| GUARDRAIL_OUTPUT_PRICE | `2.000000` USD per million output tokens |
 
 The default database password is for local development only.
 
@@ -617,6 +603,7 @@ Applied migrations must not be modified; schema changes require new versioned mi
 
 - V1: organizations and API keys.
 - V2: billing ledger, composite ownership constraint, cost checks, and usage index.
+- V3: billing month backfill and constraint, organization/month index, budget reservations and pending-reservation index.
 
 ## Testing
 
@@ -630,55 +617,91 @@ mvn clean verify
 
 ### Latest Verification Results
 
-| Test Class                            |    Passed |
-| ------------------------------------- | --------: |
-| GatewayApiTest                        |       6/6 |
-| GatewayErrorTest                      |       4/4 |
-| ProviderFailureTest                   |       7/7 |
-| DatabaseIntegrationTest               |       6/6 |
-| TenantSecurityTest                    |     15/15 |
-| PricingEngineTest                     |       7/7 |
-| BillingIntegrationTest                |       9/9 |
-| BillingProviderFailureIntegrationTest |       1/1 |
-| **Total**                             | **55/55** |
+| Test Class | Passed |
+| --- | ---: |
+| GatewayApiTest | 6/6 |
+| GatewayErrorTest | 4/4 |
+| ProviderFailureTest | 7/7 |
+| DatabaseIntegrationTest | 6/6 |
+| TenantSecurityTest | 15/15 |
+| PricingEngineTest | 7/7 |
+| BillingIntegrationTest | 9/9 |
+| BillingProviderFailureIntegrationTest | 1/1 |
+| BudgetIntegrationTest | 11/11 |
+| BudgetGatewayTest | 4/4 |
+| **Total** | **70/70** |
 
-| Verification                                             | Result               |
-| -------------------------------------------------------- | -------------------- |
-| Java version                                             | 25.0.5.1             |
-| Test failures / errors / skipped                         | 0 / 0 / 0            |
-| Maven clean verify                                       | BUILD SUCCESS        |
-| Executable JAR packaging                                 | Successful           |
-| API key hash verification                                | Passed               |
-| Cross-tenant key revocation prevention                   | Passed               |
-| Revoked credential rejection                             | Passed               |
-| Flyway V1 and V2                                         | Successfully applied |
-| Tenant-specific monthly billing                          | Passed               |
-| Exact cost and price snapshot verification               | Passed               |
-| Rejected requests and simulated provider failure billing | Passed               |
-| Request ID matches persisted billing row                 | Passed               |
+| Verification | Result |
+| --- | --- |
+| Java version | 25.0.5.1 |
+| Test failures / errors / skipped | 0 / 0 / 0 |
+| Maven clean verify | BUILD SUCCESS |
+| Executable JAR packaging | Successful |
+| API key hash verification | Passed |
+| Cross-tenant key revocation prevention | Passed |
+| Revoked credential rejection | Passed |
+| Flyway V1–V3 | Successfully applied |
+| Tenant-specific monthly billing | Passed |
+| Exact cost and price snapshot verification | Passed |
+| Rejected requests and simulated provider failure billing | Passed |
+| Request ID matches persisted billing row | Passed |
+| Concurrent HTTP budget experiment | 5 accepted, 15 rejected, zero overspending |
+| Settlement rollback and month consistency | Passed |
+| Previous development billing records | Preserved |
 
-Last verified: December 16, 2026.
+Last verified: December 17, 2026. `mvn test`: 16.290 s; `mvn clean verify`: 13.361 s. These are observed local build durations, not performance benchmarks.
 
 The test suite covers status and chat endpoints, invalid prompts, malformed JSON, request correlation, sensitive-data leakage regressions, simulated provider failures, configuration validation, thread interruption, Flyway migrations, database integrity constraints, authentication, authorization, tenant isolation, and API key lifecycle operations. Day 8 additionally verifies UTF-8 token
 estimation, exact and very small decimal costs, invalid prices, large token
 counts, ledger persistence, multi-key aggregation, tenant identity spoofing,
 month filtering, composite ownership constraints, duplicate request IDs,
 incorrect costs, and simulated provider and database-operation failure handling.
+Day 9 adds exact-budget acceptance and rejection, concurrent requests across two keys,
+pending reservation accounting, release, smaller actual charges, duplicate and
+invalid settlement protection, rollback, historical costs, UTC-month consistency,
+tenant ownership, zero-cost requests, output-bound enforcement, and cleanup failure
+and interruption handling.
 
 ### Manual Billing Verification (December 16, 2026)
 
 | Organization | Successful requests | Input tokens | Output tokens | Simulated cost (USD) |
-| ------------ | ------------------: | -----------: | ------------: | -------------------: |
-| BillingAI    |                   2 |            3 |            15 |       0.000033000000 |
-| FinanceAI    |                   1 |            1 |             7 |       0.000015000000 |
-| Total        |                   3 |            4 |            22 |       0.000048000000 |
+| --- | ---: | ---: | ---: | ---: |
+| BillingAI | 2 | 3 | 15 | 0.000033000000 |
+| FinanceAI | 1 | 1 | 7 | 0.000015000000 |
+| Total | 3 | 4 | 22 | 0.000048000000 |
 
 HTTP usage responses matched the persisted PostgreSQL totals. All three
 successful request IDs matched their ledger entries. No paid API was invoked.
 
+### Manual Budget Concurrency Verification (December 17, 2026)
+
+One local application instance, PostgreSQL 16.16, Java 25.0.5.1, simulated
+provider delay of 250 ms, two API keys for one fresh organization, and 20
+client threads released together. Each `Hello` request had an estimated
+charge of $0.000018000000; the organization's budget was $0.000090.
+
+| Metric | Observed result |
+| --- | ---: |
+| Concurrent HTTP requests | 20 |
+| HTTP 200 | 5 |
+| HTTP 429 (`BUDGET_EXCEEDED`) | 15 |
+| Successful input tokens | 10 |
+| Successful output tokens | 40 |
+| Settled expenditure (USD) | 0.000090000000 |
+| Pending reservations (USD) | 0.000000000000 |
+| Remaining budget (USD) | 0.000000000000 |
+| Overspending (USD) | 0.000000000000 |
+
+PostgreSQL confirmed five settled reservations, five matching ledger rows,
+matching accounting months, and zero outstanding reservations. Day 8's three
+billing records were preserved. This is a local correctness experiment, not
+a throughput benchmark or a multi-instance load test.
+
 ## Current Limitations
 
-- Monthly budgets are stored but not enforced; budget reservations and concurrent overspending prevention are pending.
+- Budget enforcement currently applies only to bounded simulated provider calls through the cooperating application services. Real-provider token caps, charge reconciliation, and recovery require additional work.
+- Abandoned reservations are intentionally retained until reconciled; automated crash recovery is pending.
+- Per-organization locking and on-demand aggregation may become contention or scaling bottlenecks; performance testing is pending.
 - Token counts and prices are simulated, not actual model tokenization or real provider charges.
 - The ledger records successful simulated provider usage; real-provider reconciliation and client retry idempotency are pending.
 - Usage is aggregated on demand for the current UTC month; historical usage queries are not exposed through the API.
@@ -699,6 +722,7 @@ successful request IDs matched their ledger entries. No paid API was invoked.
 - [ADR-003: PostgreSQL Persistence](docs/decisions/ADR-003-postgresql-persistence.md)
 - [ADR-004: API Key Authentication and Tenant Isolation](docs/decisions/ADR-004-api-key-authentication.md)
 - [ADR-005: Simulated Token Accounting and Billing Ledger](docs/decisions/ADR-005-token-accounting-and-billing.md)
+- [ADR-006: Concurrency-Safe Budget Enforcement](docs/decisions/ADR-006-budget-enforcement.md)
 - [Experiment 001: Provider Latency Simulation](docs/benchmarks/001-provider-latency-simulation.md)
 
 Architecture decisions, technical experiments, and benchmark results are maintained in `docs/`.
@@ -708,7 +732,7 @@ Architecture decisions, technical experiments, and benchmark results are maintai
 Currently under active development.
 
 The application foundation, provider simulation, structured error handling,
-PostgreSQL infrastructure, multi-tenant API key authentication, and simulated token accounting with a persistent billing ledger are implemented and tested.
-The next milestone is concurrency-safe budget enforcement.
+PostgreSQL infrastructure, multi-tenant API key authentication, simulated token accounting, persistent billing, and concurrency-safe budget enforcement are implemented and tested.
+The next milestone is Redis-backed distributed request and token rate limiting, including authentication abuse protection.
 
 GuardRail is currently intended for local development and testing, not production use.

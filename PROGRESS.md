@@ -3,25 +3,25 @@
 ## Current Status
 
 - Start date: 2026-12-09
-- Current development day: 8
-- Current phase: Token accounting and billing
+- Current development day: 9
+- Current phase: Concurrency-safe budget enforcement
 - Development strategy: Accelerated implementation
 - Target completion date: 2026-12-23
 - Application status: Verified locally
-- Automated tests: 55 passing
-- Previous committed checkpoint: `62a3e9d` (Day 7)
+- Automated tests: 70 passing
+- Previous committed checkpoint: `b0830ed1` (Day 8)
 
 ## Development Environment
 
-| Component            | Configuration        |
-| -------------------- | -------------------- |
-| Architecture         | Apple Silicon ARM64  |
-| Java                 | Temurin 25.0.5.1 LTS |
-| Backend              | Spring Boot 4.0.10   |
-| Database             | PostgreSQL 16.16     |
-| Build                | Maven                |
-| IDE                  | Visual Studio Code   |
-| Local infrastructure | Docker Compose       |
+| Component | Configuration |
+| --- | --- |
+| Architecture | Apple Silicon ARM64 |
+| Java | Temurin 25.0.5.1 LTS |
+| Backend | Spring Boot 4.0.10 |
+| Database | PostgreSQL 16.16 |
+| Build | Maven |
+| IDE | Visual Studio Code |
+| Local infrastructure | Docker Compose |
 
 ## Completed
 
@@ -33,19 +33,20 @@
 - [x] PostgreSQL, JDBC, HikariCP, Flyway, and Testcontainers
 - [x] Multi-tenant authentication and tenant-scoped authorization
 
-## Current Tasks - Day 8
+- [x] Simulated token accounting, pricing, and tenant-scoped billing ledger
 
-- [x] Pass trusted tenant principal and request ID to gateway service
-- [x] Implement deterministic UTF-8 token estimation
-- [x] Implement configurable input/output prices and BigDecimal arithmetic
-- [x] Add Flyway V2 billing ledger migration
-- [x] Enforce composite tenant/key ownership and cost consistency in PostgreSQL
-- [x] Persist successful request-level usage and historical price snapshots
-- [x] Include estimated usage in chat responses
-- [x] Add authenticated monthly usage endpoint
-- [x] Differentiate database availability and operation failures
-- [x] Preserve existing automated test coverage
-- [x] Verify 19 additional tests and manual billing results
+## Current Tasks - Day 9
+
+- [x] Add V3 budget reservations and accounting-month backfill
+- [x] Reserve maximum bounded simulated request cost before provider generation
+- [x] Serialize financial mutations using organization row locks and READ_COMMITTED
+- [x] Include existing settled costs and pending reservations in admission decisions
+- [x] Atomically settle reservations and insert ledger rows
+- [x] Release failed reservations and preserve original failures if cleanup fails
+- [x] Keep settlement in the reservation's UTC accounting month
+- [x] Expose monthly budget, reserved amount, and remaining budget in usage endpoint
+- [x] Verify 15 additional automated tests and concurrent HTTP experiment
+- [ ] Review the committed Day 9 implementation on GitHub after push
 
 ## Implemented Features
 
@@ -61,7 +62,7 @@
 ### Database and security
 
 - PostgreSQL persistence through Spring JDBC and HikariCP.
-- Docker Compose and version-controlled Flyway migrations V1 and V2.
+- Docker Compose and version-controlled Flyway migrations V1, V2, and V3.
 - Organization and API key schema with foreign keys, unique constraints, and indexes.
 - Spring Security stateless authentication and separate administrator and tenant roles.
 - Administrator-controlled onboarding; cryptographically random 256-bit API keys.
@@ -79,11 +80,22 @@
 - Rejected requests and simulated provider failures do not create successful billing records.
 - Distinct structured errors for database unavailability and other database-operation failures.
 
+### Budget enforcement
+
+- Provider-declared output byte bounds and maximum-cost reservation before generation.
+- Organization-scoped PostgreSQL row locks and READ_COMMITTED transactions.
+- Persistent RESERVED, SETTLED, and RELEASED states and composite tenant/key ownership.
+- Atomic settlement and billing insert; idempotent release of pending reservations.
+- UTC accounting-month capture and backfill of existing ledger rows.
+- HTTP 429 BUDGET_EXCEEDED when funds are insufficient.
+- Single-statement monthly usage snapshot including settled, reserved, and remaining amounts.
+- Conservative recovery policy for abandoned reservations.
+
 ### Testing
 
 - JUnit, MockMvc, AssertJ, Mockito, OutputCaptureExtension, and Testcontainers.
 - Real PostgreSQL test containers separated from development data.
-- 55 passing tests across eight test classes.
+- 70 passing tests across ten test classes.
 
 ## Architecture Decisions
 
@@ -104,13 +116,20 @@
 - Use exact decimal prices at scale 6 and costs at scale 12; persist historical price snapshots.
 - Use request UUID uniqueness and composite ownership constraints in the ledger.
 - Keep the provider call outside the database transaction; commit the ledger write before returning success.
-- Define monthly usage as the current UTC calendar month, based on ledger creation time.
+- Define monthly usage as the current UTC calendar month; V3 assigns new ledger rows to the reservation month and backfills prior entries from UTC creation time.
 - Distinguish common transient/resource database failures from other database-operation failures.
+
+- Serialize financial decisions for an organization by locking its row before reading monthly ledger and reservation totals.
+- Keep provider generation outside transactions; reserve and settle/release in separate transactions.
+- Enforce the simulated output-byte bound even for zero-price requests.
+- Persist pending reservations on crashes or cleanup failures; never automatically expire them without safe reconciliation.
+- Read monthly totals from a single SQL snapshot.
 
 ## Known Limitations
 
 - No real LLM provider integration; token counts and prices are simulated.
-- Monthly budgets are stored but not enforced; concurrency-safe reservations and settlement are pending.
+- Budget enforcement is scoped to bounded simulation and cooperating application writers; real-provider reconciliation and automated abandoned-reservation recovery are pending.
+- Per-organization locking and aggregation may require optimization after measurement; multi-instance HTTP stress testing is pending.
 - No client-facing HTTP retry idempotency or real-provider charge reconciliation.
 - Ledger rows may remain committed even if response delivery fails.
 - No Redis integration, distributed rate limiting, or response caching.
@@ -125,16 +144,13 @@
 
 ## Next Development Session
 
-Day 9 - Concurrency-safe Budget Enforcement.
+Day 10 - Distributed Rate Limiting.
 
-- Design monthly budget reservation and settlement semantics using exact decimal arithmetic.
-- Preserve existing V1 and V2 migrations; introduce a new migration if needed.
-- Account for existing settled billing records and in-flight reservations.
-- Serialize competing reservations through PostgreSQL row-level locking or equivalent atomic operations.
-- Keep provider calls outside financial database locks.
-- Atomically settle successful requests and release failed reservations.
-- Define recovery behavior for abandoned reservations and month boundaries.
-- Test concurrent overspending prevention, rollback, and failure paths.
+- Add Redis to the local infrastructure and resolve the orphan-container warning safely.
+- Implement atomic request and token rate limiting across tenant keys.
+- Define Redis failure behavior and authentication abuse protection.
+- Test distributed concurrency, isolation, and rate-limit rejection without billing.
+- Complete the read-only Day 9 source review after the GitHub checkpoint.
 
 ## Development Log
 
@@ -215,10 +231,10 @@ Verification:
 Manual experiment using default simulated prices of $1 input and $2 output per million tokens:
 
 | Organization | Requests | Input tokens | Output tokens | Simulated cost (USD) |
-| ------------ | -------: | -----------: | ------------: | -------------------: |
-| BillingAI    |        2 |            3 |            15 |       0.000033000000 |
-| FinanceAI    |        1 |            1 |             7 |       0.000015000000 |
-| Total        |        3 |            4 |            22 |       0.000048000000 |
+| --- | ---: | ---: | ---: | ---: |
+| BillingAI | 2 | 3 | 15 | 0.000033000000 |
+| FinanceAI | 1 | 1 | 7 | 0.000015000000 |
+| Total | 3 | 4 | 22 | 0.000048000000 |
 
 - Initial usage was zero; monthly API totals matched database totals.
 - All three successful request UUIDs matched ledger entries.
@@ -227,4 +243,54 @@ Manual experiment using default simulated prices of $1 input and $2 output per m
 - Historical price snapshots matched configured prices.
 - Failed simulated provider requests create no successful ledger row in the integration test.
 
-No paid services used on Days 1-8. All costs above are simulated. Budget enforcement remains the next milestone.
+No paid services used on Days 1-8. All costs above are simulated. Budget enforcement was the next milestone at the end of Day 8.
+
+
+### Day 9 - 2026-12-17
+
+Implemented budget admission, reservations, settlement, and release through
+PostgreSQL transactions. V3 adds a reservation table and explicit UTC billing
+months, preserving the Day 8 ledger. Gateway generation is outside financial
+locks, and the provider's maximum output-byte bound determines the reservation.
+The usage endpoint now reports monthly budget, pending reservations, and remaining funds.
+
+Verification:
+
+- Java 25.0.5.1; Spring Boot 4.0.10; PostgreSQL 16.16.
+- Maven test: 70/70 passed in 16.290 s.
+- Maven clean verify: 70/70 passed in 13.361 s; executable JAR packaged.
+- 27 production Java files; 11 test source files (10 test classes plus configuration).
+- 15 new tests: 11 BudgetIntegrationTest and 4 BudgetGatewayTest; zero failures, errors, or skipped tests.
+- V1–V3 applied successfully; prior BillingAI and FinanceAI rows retained.
+- Expected warning during the deliberately simulated cleanup failure test; no pending reservations after the live experiment.
+
+Manual concurrent HTTP correctness experiment (one app instance, two API keys,
+one organization, 250 ms simulated provider delay):
+
+| Metric | Observed result |
+| --- | ---: |
+| Concurrent requests | 20 |
+| HTTP 200 | 5 |
+| HTTP 429 BUDGET_EXCEEDED | 15 |
+| Budget (USD) | 0.000090000000 |
+| Per-request simulated cost (USD) | 0.000018000000 |
+| Settled cost (USD) | 0.000090000000 |
+| Outstanding reserved cost (USD) | 0.000000000000 |
+| Remaining budget (USD) | 0.000000000000 |
+| Overspending (USD) | 0.000000000000 |
+| Input / output tokens | 10 / 40 |
+
+PostgreSQL confirmed five SETTLED reservations and five matching ledger entries,
+all with consistent billing months, and no RESERVED rows. Automated tests
+also covered rejected budgets, ownership, rollback, output bounds, release,
+legacy costs, accounting month, and interrupted or failed provider cleanup.
+
+IDE diagnostics: six unused/duplicate import warnings, one Testcontainers
+resource-lifecycle diagnostic, and one Spring Boot version notification.
+Existing Flyway metadata, Mockito agent, and orphan Redis warnings remain
+non-blocking for this build. Redis cleanup is planned for Day 10; remaining
+quality diagnostics will be investigated during release hardening.
+
+No paid API calls were made. This is a correctness test of simulated charges,
+not a production or performance claim. Documentation and Git checkpoint are
+prepared after local verification; the committed source review is pending.
