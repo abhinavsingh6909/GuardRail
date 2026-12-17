@@ -90,13 +90,16 @@ Verified locally: 70/70 automated tests passing on Java 25, December 17, 2026. T
 
 Day 10
 
-- [ ] Redis infrastructure
-- [ ] Request rate limiting
-- [ ] Token rate limiting
-- [ ] Atomic Lua operations
-- [ ] Tenant-specific limits
-- [ ] Distributed concurrency tests
-- [ ] Authentication abuse protection
+- [x] Redis infrastructure
+- [x] Request rate limiting
+- [x] Token rate limiting
+- [x] Atomic Lua operations
+- [x] Independent organization counters with shared limits across keys and instances
+- [x] Distributed concurrency tests
+- [x] Source-IP authentication abuse protection
+- [x] Fail-closed Redis outage behavior and reconnection verification
+
+Verified locally: 81/81 automated tests passing on Java 25, December 18, 2026. Two-instance HTTP experiment accepted five of twenty concurrent requests; separate token experiment reached exactly 50 tokens. Redis recovered without application restart.
 
 ## Phase 7 - Response Caching
 

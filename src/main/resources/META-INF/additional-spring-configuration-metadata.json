@@ -28,6 +28,24 @@
       "type": "java.math.BigDecimal",
       "description": "Simulated USD price per million output tokens.",
       "defaultValue": 2.0
+    },
+    {
+      "name": "guardrail.ratelimit.requests-per-minute",
+      "type": "java.lang.Integer",
+      "description": "Organization chat admissions per fixed 60-second window.",
+      "defaultValue": 120
+    },
+    {
+      "name": "guardrail.ratelimit.tokens-per-minute",
+      "type": "java.lang.Integer",
+      "description": "Organization estimated input plus maximum output tokens per fixed window.",
+      "defaultValue": 120000
+    },
+    {
+      "name": "guardrail.ratelimit.auth-requests-per-minute",
+      "type": "java.lang.Integer",
+      "description": "Credential-bearing requests per socket peer in a fixed window.",
+      "defaultValue": 600
     }
   ]
 }

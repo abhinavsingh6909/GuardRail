@@ -17,6 +17,7 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
 import io.github.abhinavsingh6909.guardrail.billing.BudgetService;
+import io.github.abhinavsingh6909.guardrail.ratelimit.RateLimitService;
 import io.github.abhinavsingh6909.guardrail.billing.PricingEngine;
 import io.github.abhinavsingh6909.guardrail.billing.TokenEstimator;
 import io.github.abhinavsingh6909.guardrail.controller.GatewayController;
@@ -43,7 +44,7 @@ class ProviderFailureTest {
         PricingEngine pricingEngine = new PricingEngine(new BigDecimal("1.000000"),
             new BigDecimal("2.000000"));
         GatewayService service = new GatewayService(provider, new TokenEstimator(),
-            pricingEngine, budgetService);
+            pricingEngine, budgetService, mock(RateLimitService.class));
         GatewayController controller = new GatewayController(service);
         TenantPrincipal principal = new TenantPrincipal(UUID.randomUUID(), UUID.randomUUID());
 

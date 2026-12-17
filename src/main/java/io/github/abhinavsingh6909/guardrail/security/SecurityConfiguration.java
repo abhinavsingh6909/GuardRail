@@ -17,6 +17,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import io.github.abhinavsingh6909.guardrail.tenant.TenantService;
+import io.github.abhinavsingh6909.guardrail.ratelimit.RateLimitService;
 
 @Configuration
 @EnableWebSecurity
@@ -27,6 +28,7 @@ public class SecurityConfiguration {
             HttpSecurity http,
             TenantService tenantService,
             SecurityErrorWriter errorWriter,
+            RateLimitService rateLimiter,
 
             @Value("${guardrail.admin.key:}")
             String adminKey) throws Exception {
@@ -35,7 +37,8 @@ public class SecurityConfiguration {
             new ApiKeyAuthenticationFilter(
                 tenantService,
                 errorWriter,
-                adminKey
+                adminKey,
+                rateLimiter
             );
 
         http

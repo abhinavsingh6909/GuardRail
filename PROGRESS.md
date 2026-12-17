@@ -3,13 +3,13 @@
 ## Current Status
 
 - Start date: 2026-12-09
-- Current development day: 9
-- Current phase: Concurrency-safe budget enforcement
+- Current development day: 10
+- Current phase: Distributed rate limiting
 - Development strategy: Accelerated implementation
 - Target completion date: 2026-12-23
 - Application status: Verified locally
-- Automated tests: 70 passing
-- Previous committed checkpoint: `b0830ed1` (Day 8)
+- Automated tests: 81 passing
+- Previous committed checkpoint: `8c6f486` (Day 9)
 
 ## Development Environment
 
@@ -19,6 +19,7 @@
 | Java | Temurin 25.0.5.1 LTS |
 | Backend | Spring Boot 4.0.10 |
 | Database | PostgreSQL 16.16 |
+| Quota store | Redis 7 |
 | Build | Maven |
 | IDE | Visual Studio Code |
 | Local infrastructure | Docker Compose |
@@ -35,18 +36,18 @@
 
 - [x] Simulated token accounting, pricing, and tenant-scoped billing ledger
 
-## Current Tasks - Day 9
+- [x] Concurrency-safe budget reservations and settlement
+- [x] Redis distributed request/token quotas and authentication throttling
 
-- [x] Add V3 budget reservations and accounting-month backfill
-- [x] Reserve maximum bounded simulated request cost before provider generation
-- [x] Serialize financial mutations using organization row locks and READ_COMMITTED
-- [x] Include existing settled costs and pending reservations in admission decisions
-- [x] Atomically settle reservations and insert ledger rows
-- [x] Release failed reservations and preserve original failures if cleanup fails
-- [x] Keep settlement in the reservation's UTC accounting month
-- [x] Expose monthly budget, reserved amount, and remaining budget in usage endpoint
-- [x] Verify 15 additional automated tests and concurrent HTTP experiment
-- [ ] Review the committed Day 9 implementation on GitHub after push
+## Current Tasks - Day 10
+
+- [x] Integrate Redis and Spring Data Redis
+- [x] Atomic Lua RPM/TPM admission and TTL preservation
+- [x] Shared quotas across API keys and independent organization counters
+- [x] Source-peer credential throttling and fail-closed errors
+- [x] Verify 81 automated tests and two-instance HTTP experiment
+- [x] Verify Redis outage and reconnection without restarting applications
+- [ ] Commit and review Day 10 source on GitHub
 
 ## Implemented Features
 
@@ -91,16 +92,24 @@
 - Single-statement monthly usage snapshot including settled, reserved, and remaining amounts.
 - Conservative recovery policy for abandoned reservations.
 
+### Distributed rate limiting
+
+- Redis-backed fixed 60-second quota windows and atomic Lua admission.
+- Organization-wide RPM and estimated maximum TPM across instances.
+- Credential-bearing source-IP throttle before database lookup.
+- Retry-After on temporary quota rejection; fail closed on Redis errors.
+- Isolated Redis test containers.
+
 ### Testing
 
 - JUnit, MockMvc, AssertJ, Mockito, OutputCaptureExtension, and Testcontainers.
-- Real PostgreSQL test containers separated from development data.
-- 70 passing tests across ten test classes.
+- Real PostgreSQL and Redis test containers separated from development data.
+- 81 passing tests across twelve test classes.
 
 ## Architecture Decisions
 
 - Use Java 25, Spring Boot, and a modular monolith initially.
-- PostgreSQL is the authoritative persistent data store; Redis is planned for rate limiting and caching.
+- PostgreSQL is the authoritative persistent data store; Redis holds volatile rate-limit counters; caching is planned.
 - Simulated providers support deterministic, zero-cost testing.
 - Use Java records, Jakarta Validation, a provider interface, and constructor injection.
 - Use centralized error handling, stable error codes, server-generated UUIDs, and MDC cleanup in finally.
@@ -125,6 +134,9 @@
 - Persist pending reservations on crashes or cleanup failures; never automatically expire them without safe reconciliation.
 - Read monthly totals from a single SQL snapshot.
 
+- Use one atomic Redis quota key per organization, preserve first-admission TTL, count maximum estimated tokens, and never refund admitted quota.
+- Fail closed during Redis errors and throttle credential-bearing requests using socket peer addresses.
+
 ## Known Limitations
 
 - No real LLM provider integration; token counts and prices are simulated.
@@ -132,25 +144,24 @@
 - Per-organization locking and aggregation may require optimization after measurement; multi-instance HTTP stress testing is pending.
 - No client-facing HTTP retry idempotency or real-provider charge reconciliation.
 - Ledger rows may remain committed even if response delivery fails.
-- No Redis integration, distributed rate limiting, or response caching.
+- No response caching. Fixed-window quota counters reset on Redis restart; no Redis high availability or per-tenant policy configuration.
 - No automatic retries, upstream timeouts, circuit breakers, or provider failover.
 - Single administrator credential; no granular key permissions or administrator-assisted last-key recovery.
-- No authentication throttling or complete HTTP body-size enforcement.
+- Authentication throttling is source-IP based; shared proxies and distributed attacks remain limitations. Complete HTTP body-size enforcement is pending.
 - Production TLS and comprehensive security review pending.
 - Status endpoint measures HTTP responsiveness rather than dependency readiness.
 - Mockito dynamic Java agent and Flyway metadata warnings remain non-blocking.
-- Docker Compose reports an orphan guardrail-redis container; Redis integration is planned for Day 10.
+- Redis client reconnection can take time after a restart. Netty macOS DNS resolver warning and remaining IDE diagnostics are scheduled for release review.
 - Duplicate imports and formatting cleanup remain part of final review.
 
 ## Next Development Session
 
-Day 10 - Distributed Rate Limiting.
+Day 11 - Response Caching.
 
-- Add Redis to the local infrastructure and resolve the orphan-container warning safely.
-- Implement atomic request and token rate limiting across tenant keys.
-- Define Redis failure behavior and authentication abuse protection.
-- Test distributed concurrency, isolation, and rate-limit rejection without billing.
-- Complete the read-only Day 9 source review after the GitHub checkpoint.
+- Implement exact-match tenant-isolated Redis response caching.
+- Define cache identity, expiration, failure behavior, and billing semantics.
+- Verify cache hits, misses, isolation, and simulated cost savings.
+- Continue financial and security review before release.
 
 ## Development Log
 
@@ -294,3 +305,21 @@ quality diagnostics will be investigated during release hardening.
 No paid API calls were made. This is a correctness test of simulated charges,
 not a production or performance claim. Documentation and Git checkpoint are
 prepared after local verification; the committed source review is pending.
+
+### Day 10 - 2026-12-18
+
+Integrated Redis 7, Spring Data Redis/Lettuce, organization RPM/TPM quotas, atomic Lua admission, source-IP authentication throttling and fail-closed error handling. Existing financial transactions and migrations are unchanged.
+
+- Java 25.0.5.1; 28 production Java files; 13 test source files (12 test classes plus configuration).
+- Maven clean verify: 81/81 tests passed, zero failures/errors/skipped, executable JAR packaged; 19.770 s.
+- Two application instances on ports 8080/8081 shared Redis and PostgreSQL.
+- 20 concurrent HTTP requests: five accepted, fifteen rate-limited; two keys shared one organization quota.
+- RPM counter 5:40, settled cost USD 0.000075000000.
+- TPM counter 2:50, input/output tokens 19/31, settled cost USD 0.000081000000.
+- Redis counters had 32 seconds TTL when inspected; automated expiry test passed.
+- No pending reservations for the experiment organizations.
+- Redis outage returned HTTP 503 for credential-bearing traffic while public status remained 200. Both clients reconnected around 02:40:42 IST; later invalid credentials returned 401 without app restart. Old chat keys were absent after the Redis restart.
+- New Netty macOS DNS warning and existing non-blocking diagnostics remain scheduled for final review.
+- No real API charges. Local correctness experiment only, not a throughput benchmark.
+
+Day 10 documentation prepared after local verification; Git checkpoint and source review pending.

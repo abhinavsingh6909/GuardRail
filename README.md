@@ -52,6 +52,13 @@ between client applications and LLM providers.
 - HTTP 429 `BUDGET_EXCEEDED` before provider generation when funds are insufficient
 - Separate error codes for database availability and other database-operation failures
 
+### Distributed Rate Limiting
+
+- Shared Redis-backed RPM and TPM quotas across API keys and application instances
+- Atomic Lua admission checks with fixed-duration windows and expiration
+- Source-IP authentication throttling before database lookup
+- Fail-closed Redis error handling and retry-after responses
+
 ### Provider Simulation
 
 - Configurable provider outages and upstream rate limiting
@@ -63,12 +70,11 @@ between client applications and LLM providers.
 - PostgreSQL persistence using Spring JDBC and HikariCP
 - Docker Compose database environment and Flyway migrations
 - Organization and API key schema with database constraints and indexes
-- Isolated PostgreSQL integration testing using Testcontainers
-- 70 passing automated tests covering API behavior, security, provider failures, database integrity, billing, and budget enforcement
+- Isolated PostgreSQL and Redis integration testing using Testcontainers
+- 81 passing automated tests covering API behavior, security, provider failures, database integrity, billing, budget enforcement, and rate limiting
 
 ## Planned Features
 
-- Distributed request and token rate limiting
 - Exact-match response caching
 - Semantic caching (experimental)
 - Multi-provider routing and fault tolerance
@@ -90,11 +96,12 @@ between client applications and LLM providers.
 | HikariCP | Database connection pooling |
 | Flyway | Database schema migrations |
 | Docker Compose | Local infrastructure |
-| Redis | Rate limiting and caching (planned) |
+| Redis 7 | Distributed quota state; caching planned |
+| Spring Data Redis / Lettuce | Redis access and Lua execution |
 | JUnit | Automated testing |
 | MockMvc | API integration testing |
 | AssertJ | Test assertions |
-| Testcontainers | Isolated database integration testing |
+| Testcontainers | Isolated PostgreSQL and Redis integration testing |
 | SLF4J | Application logging |
 | GitHub Actions | Continuous integration (planned) |
 
@@ -125,7 +132,7 @@ git clone https://github.com/abhinavsingh6909/GuardRail.git
 cd GuardRail
 ```
 
-### Start PostgreSQL
+### Start PostgreSQL and Redis
 
 Ensure Docker is running, then execute:
 
@@ -138,6 +145,8 @@ PostgreSQL is exposed locally at `127.0.0.1:5433`.
 The database uses a persistent Docker volume.
 Flyway automatically applies database migrations when GuardRail starts.
 Default database credentials are intended exclusively for local development.
+Redis is exposed locally at `127.0.0.1:6380` and holds volatile rate-limit state.
+Verify Redis with `docker compose exec redis redis-cli ping` (expected: `PONG`).
 
 ### Configure administrator credentials
 
@@ -379,6 +388,10 @@ Supported application error codes:
 | 401 | UNAUTHORIZED | Missing, invalid, or revoked credentials |
 | 403 | FORBIDDEN | Insufficient permissions |
 | 404 | RESOURCE_NOT_FOUND | Resource missing or inaccessible |
+| 429 | RATE_LIMITED | Organization request or token quota exhausted |
+| 429 | TOKEN_LIMIT_EXCEEDED | Request exceeds an empty token window |
+| 429 | AUTH_RATE_LIMITED | Credential-bearing source quota exhausted |
+| 503 | RATE_LIMIT_UNAVAILABLE | Redis quota check unavailable |
 | 429 | BUDGET_EXCEEDED | Insufficient available monthly budget |
 | 500 | BUDGET_RESERVATION_INVALID | Reservation cannot be settled safely |
 | 500 | DATABASE_OPERATION_FAILED | Other database or transaction operation failed |
@@ -465,8 +478,8 @@ available = monthly budget - settled monthly cost - pending reservations
 
 ### Request Lifecycle
 
-1. Authenticate and validate the request; derive trusted tenant and request IDs.
-2. Estimate input tokens and a maximum output-token count; calculate the maximum cost.
+1. Throttle credential-bearing requests, authenticate and validate the request; derive trusted tenant and request IDs.
+2. Estimate input tokens and a maximum output-token count; calculate the maximum cost and admit the request through the Redis organization quota.
 3. In a `READ_COMMITTED` transaction, lock the organization row with `SELECT ... FOR UPDATE`, obtain the current UTC accounting month from the database clock, and check settled and reserved totals in a subsequent statement.
 4. Reject an unaffordable request with HTTP 429 `BUDGET_EXCEEDED`, or insert a `RESERVED` record and commit.
 5. Call the provider outside financial transactions. Estimate actual output tokens and calculate the actual cost.
@@ -502,6 +515,26 @@ The guarantee applies to the bounded simulated provider and cooperating
 application writers; it is not a guarantee of real provider charges. A
 committed charge may remain even if the client does not receive the response.
 
+## Distributed Rate Limiting
+
+Redis is shared by all GuardRail instances. PostgreSQL remains the authoritative financial store. After authentication and prompt validation, the gateway checks both organization quotas before reserving budget or invoking the provider.
+
+| Policy | Default per 60-second window |
+| --- | ---: |
+| Chat requests per organization (RPM) | 120 |
+| Estimated maximum tokens per organization (TPM) | 120000 |
+| Credential-bearing requests per socket peer (authentication RPM) | 600 |
+
+The chat quota key is `guardrail:rl:chat:<organization-id>`; its value is `request_count:token_count`. The authentication quota uses `guardrail:rl:auth:<remote-address>`. All active keys for an organization share its chat counters; organizations are isolated from one another. Limits are uniform across organizations and configurable at startup, not individual tenant policies.
+
+`src/main/resources/redis/rate-limit.lua` atomically checks both counters before updating either. The first accepted request starts a 60-second window; subsequent accepted requests preserve its TTL (`KEEPTTL`). Rejected requests do not increment the corresponding quota. Chat admission counts estimated input plus maximum output tokens; admitted quota is not refunded for later budget or provider failures. This resource quota is separate from settled monetary charges.
+
+Credential-bearing requests, including malformed and duplicate credentials, are throttled before credential verification. The socket peer address is used rather than trusting client-supplied forwarding headers. The public status endpoint bypasses this throttle.
+
+Temporary quota rejections return HTTP 429 with a rounded-up `Retry-After` value in seconds. A request too large for an empty token window returns `TOKEN_LIMIT_EXCEEDED` without a retry header. Redis failures return HTTP 503 rather than bypassing quota checks. No automatic retry of an uncertain quota write is performed.
+
+The local Redis service uses a 128 MB memory limit, `noeviction`, and no RDB or AOF persistence. Counters are volatile. Redis restarts can reset quotas; this is not a durable or highly available quota service. All application instances should use consistent quota configuration.
+
 ## Provider Failure Simulation
 
 GuardRail supports configurable provider behavior for deterministic, zero-cost reliability testing.
@@ -520,7 +553,7 @@ guardrail.provider.delay-ms=0
 ```
 
 The artificial delay must be between 0 and 10000 milliseconds.
-Simulation settings are applied at startup. Stop the running server before starting any alternative configuration below. Keep PostgreSQL running and retain the same administrator environment variable if onboarding is needed.
+Simulation settings are applied at startup. Stop the running server before starting any alternative configuration below. Keep PostgreSQL and Redis running and retain the same administrator environment variable if onboarding is needed.
 
 ### Simulate a Provider Outage
 
@@ -593,6 +626,11 @@ Revoked API keys remain referenced by their historical billing and reservation e
 | GUARDRAIL_ADMIN_KEY | Empty (administrator authentication disabled) |
 | GUARDRAIL_INPUT_PRICE | `1.000000` USD per million input tokens |
 | GUARDRAIL_OUTPUT_PRICE | `2.000000` USD per million output tokens |
+| GUARDRAIL_REDIS_HOST | `127.0.0.1` |
+| GUARDRAIL_REDIS_PORT | `6380` |
+| GUARDRAIL_RPM | `120` |
+| GUARDRAIL_TPM | `120000` |
+| GUARDRAIL_AUTH_RPM | `600` |
 
 The default database password is for local development only.
 
@@ -608,7 +646,7 @@ Applied migrations must not be modified; schema changes require new versioned mi
 ## Testing
 
 Docker must be running before executing automated tests.
-Database integration tests use isolated PostgreSQL containers managed by Testcontainers rather than the persistent development database.
+Integration tests use isolated PostgreSQL and Redis containers managed by Testcontainers rather than the development services. Reset custom quota/pricing environment variables before running the full suite.
 
 ```bash
 mvn test
@@ -629,7 +667,9 @@ mvn clean verify
 | BillingProviderFailureIntegrationTest | 1/1 |
 | BudgetIntegrationTest | 11/11 |
 | BudgetGatewayTest | 4/4 |
-| **Total** | **70/70** |
+| RateLimitIntegrationTest | 9/9 |
+| RateLimitGatewayTest | 2/2 |
+| **Total** | **81/81** |
 
 | Verification | Result |
 | --- | --- |
@@ -649,7 +689,7 @@ mvn clean verify
 | Settlement rollback and month consistency | Passed |
 | Previous development billing records | Preserved |
 
-Last verified: December 17, 2026. `mvn test`: 16.290 s; `mvn clean verify`: 13.361 s. These are observed local build durations, not performance benchmarks.
+Last verified: December 18, 2026. `mvn clean verify`: 19.770 s. This is an observed local build duration, not a performance benchmark.
 
 The test suite covers status and chat endpoints, invalid prompts, malformed JSON, request correlation, sensitive-data leakage regressions, simulated provider failures, configuration validation, thread interruption, Flyway migrations, database integrity constraints, authentication, authorization, tenant isolation, and API key lifecycle operations. Day 8 additionally verifies UTF-8 token
 estimation, exact and very small decimal costs, invalid prices, large token
@@ -660,7 +700,7 @@ Day 9 adds exact-budget acceptance and rejection, concurrent requests across two
 pending reservation accounting, release, smaller actual charges, duplicate and
 invalid settlement protection, rollback, historical costs, UTC-month consistency,
 tenant ownership, zero-cost requests, output-bound enforcement, and cleanup failure
-and interruption handling.
+and interruption handling. Day 10 adds 11 tests for shared organization quotas, independent tenants, dual-counter admission, concurrency, expiry, authentication throttling, malformed Redis state, and rejection before budget/provider work.
 
 ### Manual Billing Verification (December 16, 2026)
 
@@ -697,6 +737,25 @@ matching accounting months, and zero outstanding reservations. Day 8's three
 billing records were preserved. This is a local correctness experiment, not
 a throughput benchmark or a multi-instance load test.
 
+### Manual Distributed Rate-Limit Verification (December 18, 2026)
+
+Two local Java application instances on ports 8080 and 8081 shared one Redis and PostgreSQL deployment. Both used RPM=5, TPM=50, authentication RPM=600, and a simulated provider delay of 250 ms. Two distinct API keys shared an organization's quota during a 20-request concurrent HTTP experiment.
+
+| Metric | RPM experiment | TPM experiment |
+| --- | ---: | ---: |
+| Successful requests | 5 | 2 |
+| Input tokens | 5 | 19 |
+| Output tokens | 35 | 31 |
+| Total tokens | 40 | 50 |
+| Redis counter | `5:40` | `2:50` |
+| Simulated settled cost (USD) | 0.000075000000 | 0.000081000000 |
+
+The RPM experiment returned 5 HTTP 200 and 15 HTTP 429 responses. The separate TPM experiment admitted a 42-token request, rejected a 10-token request, admitted an 8-token request, and rejected another 8-token request. Both counters had 32 seconds of remaining TTL when inspected. PostgreSQL confirmed zero pending reservations for the experiment organizations.
+
+During a deliberate Redis outage, the public status endpoint returned 200 and a credential-bearing request returned 503 `RATE_LIMIT_UNAVAILABLE`. After Redis became healthy, the client briefly continued returning 503 while reconnecting. Both application logs recorded reconnection at approximately 02:40:42 IST; subsequent requests with invalid credentials returned 401 on both ports without restarting either application. The final Redis scan found no old chat keys after the restart. Natural expiry is separately covered by an automated test; the post-restart scan alone does not establish natural expiration.
+
+This is a local correctness and recovery experiment with simulated provider charges, not a throughput or availability benchmark. No real API charges were incurred.
+
 ## Current Limitations
 
 - Budget enforcement currently applies only to bounded simulated provider calls through the cooperating application services. Real-provider token caps, charge reconciliation, and recovery require additional work.
@@ -705,10 +764,13 @@ a throughput benchmark or a multi-instance load test.
 - Token counts and prices are simulated, not actual model tokenization or real provider charges.
 - The ledger records successful simulated provider usage; real-provider reconciliation and client retry idempotency are pending.
 - Usage is aggregated on demand for the current UTC month; historical usage queries are not exposed through the API.
-- Real LLM integration, distributed rate limiting, caching, and automatic provider failover are pending.
+- Real LLM integration, caching, and automatic provider failover are pending.
+- Fixed windows allow boundary bursts. Redis quotas are volatile, uniform across organizations, and dependent on one local Redis service; no high availability.
+- Socket-peer authentication throttling can affect multiple clients behind a shared proxy and does not stop attacks from many IPs.
+- Redis reconnection is not instantaneous; requests can remain fail-closed during recovery.
 - Administrator authentication uses a single environment-configured credential.
 - All active keys within an organization have equal permissions; granular key scopes and administrator-assisted key recovery are pending.
-- Authentication throttling and production TLS are not implemented.
+- Production TLS, granular authentication policy, and full HTTP body size limits are pending.
 - Key revocation prevents subsequent authentication but does not cancel already authenticated requests.
 - Simulation configuration requires a restart, and status checks do not verify dependency health.
 - Comprehensive security review and production deployment configuration are pending.
@@ -723,6 +785,7 @@ a throughput benchmark or a multi-instance load test.
 - [ADR-004: API Key Authentication and Tenant Isolation](docs/decisions/ADR-004-api-key-authentication.md)
 - [ADR-005: Simulated Token Accounting and Billing Ledger](docs/decisions/ADR-005-token-accounting-and-billing.md)
 - [ADR-006: Concurrency-Safe Budget Enforcement](docs/decisions/ADR-006-budget-enforcement.md)
+- [ADR-007: Redis Distributed Rate Limiting](docs/decisions/ADR-007-distributed-rate-limiting.md)
 - [Experiment 001: Provider Latency Simulation](docs/benchmarks/001-provider-latency-simulation.md)
 
 Architecture decisions, technical experiments, and benchmark results are maintained in `docs/`.
@@ -732,7 +795,7 @@ Architecture decisions, technical experiments, and benchmark results are maintai
 Currently under active development.
 
 The application foundation, provider simulation, structured error handling,
-PostgreSQL infrastructure, multi-tenant API key authentication, simulated token accounting, persistent billing, and concurrency-safe budget enforcement are implemented and tested.
-The next milestone is Redis-backed distributed request and token rate limiting, including authentication abuse protection.
+PostgreSQL infrastructure, multi-tenant API key authentication, simulated token accounting, persistent billing, concurrency-safe budget enforcement, and Redis-backed rate limiting are implemented and tested.
+The next milestone is tenant-isolated exact-match response caching and measured simulated cost savings.
 
 GuardRail is currently intended for local development and testing, not production use.

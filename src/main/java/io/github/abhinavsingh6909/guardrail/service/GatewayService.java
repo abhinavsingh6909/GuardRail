@@ -17,6 +17,7 @@ import io.github.abhinavsingh6909.guardrail.dto.ChatRequest;
 import io.github.abhinavsingh6909.guardrail.dto.ChatResponse;
 import io.github.abhinavsingh6909.guardrail.provider.LlmProvider;
 import io.github.abhinavsingh6909.guardrail.security.TenantPrincipal;
+import io.github.abhinavsingh6909.guardrail.ratelimit.RateLimitService;
 
 @Service
 public class GatewayService {
@@ -25,13 +26,15 @@ public class GatewayService {
     private final TokenEstimator tokenEstimator;
     private final PricingEngine pricingEngine;
     private final BudgetService budgetService;
+    private final RateLimitService rateLimiter;
 
     public GatewayService(LlmProvider provider, TokenEstimator tokenEstimator,
-                          PricingEngine pricingEngine, BudgetService budgetService) {
+                          PricingEngine pricingEngine, BudgetService budgetService, RateLimitService rateLimiter) {
         this.provider = provider;
         this.tokenEstimator = tokenEstimator;
         this.pricingEngine = pricingEngine;
         this.budgetService = budgetService;
+        this.rateLimiter = rateLimiter;
     }
 
     // Do not annotate this orchestration method with @Transactional.
@@ -44,6 +47,7 @@ public class GatewayService {
         int maxOutputTokens = tokenEstimator.estimateBytes(maxOutputBytes);
         Charge maximum = pricingEngine.calculate(inputTokens, maxOutputTokens);
 
+        rateLimiter.checkChat(principal.organizationId(), Math.addExact(inputTokens, maxOutputTokens));
         budgetService.reserve(requestId, principal, maximum.costUsd());
 
         try {

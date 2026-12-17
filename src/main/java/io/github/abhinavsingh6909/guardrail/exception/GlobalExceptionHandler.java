@@ -1,5 +1,6 @@
 package io.github.abhinavsingh6909.guardrail.exception;
 
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import io.github.abhinavsingh6909.guardrail.billing.BudgetService;
+import io.github.abhinavsingh6909.guardrail.ratelimit.RateLimitService;
 import io.github.abhinavsingh6909.guardrail.dto.ApiError;
 import io.github.abhinavsingh6909.guardrail.dto.ChatRequest;
 import io.github.abhinavsingh6909.guardrail.filter.RequestIdFilter;
@@ -49,6 +51,23 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(TenantService.ResourceNotFoundException.class)
     public ResponseEntity<ApiError> handleResourceNotFound() {
         return error(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "The requested resource was not found.");
+    }
+
+    @ExceptionHandler(RateLimitService.ExceededException.class)
+    public ResponseEntity<ApiError> handleRateExceeded(RateLimitService.ExceededException exception,
+            HttpServletResponse response) {
+        if (exception.requestTooLarge()) {
+            return error(HttpStatus.TOO_MANY_REQUESTS, "TOKEN_LIMIT_EXCEEDED",
+                "This request exceeds the organization token quota even in an empty window.");
+        }
+        response.setHeader("Retry-After", Long.toString(exception.retryAfterSeconds()));
+        return error(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "The organization rate limit has been reached.");
+    }
+
+    @ExceptionHandler(RateLimitService.UnavailableException.class)
+    public ResponseEntity<ApiError> handleRateLimitUnavailable() {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "RATE_LIMIT_UNAVAILABLE",
+            "Rate limiting is temporarily unavailable.");
     }
 
     @ExceptionHandler(BudgetService.BudgetExceededException.class)
