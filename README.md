@@ -59,6 +59,15 @@ between client applications and LLM providers.
 - Source-IP authentication throttling before database lookup
 - Fail-closed Redis error handling and retry-after responses
 
+### Exact-Match Response Caching
+
+- Opt-in Redis response cache with organization, provider-version and SHA-256 prompt identity
+- Exact UTF-8 prompt matching (no normalization); configurable write-time TTL
+- Cache hits consume organization quotas but incur no provider call or settled charge
+- Cache population only after successful financial settlement
+- Per-response HIT, MISS, BYPASS status and estimated avoided simulated cost
+- Best-effort cache failures without bypassing authentication, quota or budget checks
+
 ### Provider Simulation
 
 - Configurable provider outages and upstream rate limiting
@@ -71,11 +80,10 @@ between client applications and LLM providers.
 - Docker Compose database environment and Flyway migrations
 - Organization and API key schema with database constraints and indexes
 - Isolated PostgreSQL and Redis integration testing using Testcontainers
-- 81 passing automated tests covering API behavior, security, provider failures, database integrity, billing, budget enforcement, and rate limiting
+- 98 passing automated tests covering API behavior, security, provider failures, database integrity, billing, budget enforcement, rate limiting, and caching
 
 ## Planned Features
 
-- Exact-match response caching
 - Semantic caching (experimental)
 - Multi-provider routing and fault tolerance
 - Application metrics and observability
@@ -96,7 +104,7 @@ between client applications and LLM providers.
 | HikariCP | Database connection pooling |
 | Flyway | Database schema migrations |
 | Docker Compose | Local infrastructure |
-| Redis 7 | Distributed quota state; caching planned |
+| Redis 7 | Distributed quota state and optional response caching |
 | Spring Data Redis / Lettuce | Redis access and Lua execution |
 | JUnit | Automated testing |
 | MockMvc | API integration testing |
@@ -145,7 +153,7 @@ PostgreSQL is exposed locally at `127.0.0.1:5433`.
 The database uses a persistent Docker volume.
 Flyway automatically applies database migrations when GuardRail starts.
 Default database credentials are intended exclusively for local development.
-Redis is exposed locally at `127.0.0.1:6380` and holds volatile rate-limit state.
+Redis is exposed locally at `127.0.0.1:6380` and holds volatile rate-limit state and optional cached responses.
 Verify Redis with `docker compose exec redis redis-cli ping` (expected: `PONG`).
 
 ### Configure administrator credentials
@@ -271,11 +279,13 @@ Expected response (HTTP 200):
     "outputTokens": 8,
     "costUsd": 0.000018000000,
     "estimated": true
-  }
+  },
+  "cacheStatus": "BYPASS",
+  "estimatedSavingsUsd": 0.000000000000
 }
 ```
 
-The simulated provider does not perform real AI inference or incur external API charges.
+The simulated provider does not perform real AI inference or incur external API charges. The example uses the default disabled cache. On a cache hit, provider usage is zero and estimatedSavingsUsd describes the avoided simulated charge.
 
 ### Monthly Usage
 
@@ -302,7 +312,7 @@ using the default simulation prices (December 2026 example):
 }
 ```
 
-Usage covers the current UTC calendar month and all API keys belonging to the
+The usage endpoint reports settled provider calls, not total successful HTTP chat responses; cache hits do not produce ledger rows. Usage covers the current UTC calendar month and all API keys belonging to the
 authenticated organization. A client-supplied organization ID cannot override
 that identity. An organization with no ledger entries in the current month
 receives zero settled usage; pending reservations still reduce its available budget. Zero decimal amounts may serialize as `0E-12`. Remaining budget is clamped at zero. The endpoint reads totals in one SQL statement so they share a consistent committed snapshot.
@@ -467,7 +477,7 @@ changes do not reinterpret historical charges.
 
 ## Concurrency-Safe Budget Enforcement
 
-Each request reserves its maximum estimated cost before provider generation.
+Each request requiring provider generation reserves its maximum estimated cost before that call. An admitted cache hit needs no reservation or billing row.
 The current simulated provider can determine its output byte bound from its
 fixed response prefix and prompt. The gateway rejects an output exceeding
 that bound, even when the configured price is zero.
@@ -480,11 +490,12 @@ available = monthly budget - settled monthly cost - pending reservations
 
 1. Throttle credential-bearing requests, authenticate and validate the request; derive trusted tenant and request IDs.
 2. Estimate input tokens and a maximum output-token count; calculate the maximum cost and admit the request through the Redis organization quota.
-3. In a `READ_COMMITTED` transaction, lock the organization row with `SELECT ... FOR UPDATE`, obtain the current UTC accounting month from the database clock, and check settled and reserved totals in a subsequent statement.
-4. Reject an unaffordable request with HTTP 429 `BUDGET_EXCEEDED`, or insert a `RESERVED` record and commit.
-5. Call the provider outside financial transactions. Estimate actual output tokens and calculate the actual cost.
-6. In a second transaction, acquire the same organization lock, verify reservation ownership and state, ensure actual cost does not exceed the reservation, and atomically mark it `SETTLED` and insert the billing row.
-7. Return the response and usage after settlement commits. Unused reserved funds become available again.
+3. If the optional cache returns a valid hit, return the stored response with zero provider usage; otherwise continue to the budget transaction.
+4. In a `READ_COMMITTED` transaction, lock the organization row with `SELECT ... FOR UPDATE`, obtain the current UTC accounting month from the database clock, and check settled and reserved totals in a subsequent statement.
+5. Reject an unaffordable request with HTTP 429 `BUDGET_EXCEEDED`, or insert a `RESERVED` record and commit.
+6. Call the provider outside financial transactions. Estimate actual output tokens and calculate the actual cost.
+7. In a second transaction, acquire the same organization lock, verify reservation ownership and state, ensure actual cost does not exceed the reservation, and atomically mark it `SETTLED` and insert the billing row.
+8. After settlement commits, best-effort populate an eligible cache miss and return the response and usage. Unused reserved funds become available again.
 
 A provider or settlement failure triggers a release attempt in a separate
 transaction. Release affects only a matching `RESERVED` record, and never
@@ -534,6 +545,58 @@ Credential-bearing requests, including malformed and duplicate credentials, are 
 Temporary quota rejections return HTTP 429 with a rounded-up `Retry-After` value in seconds. A request too large for an empty token window returns `TOKEN_LIMIT_EXCEEDED` without a retry header. Redis failures return HTTP 503 rather than bypassing quota checks. No automatic retry of an uncertain quota write is performed.
 
 The local Redis service uses a 128 MB memory limit, `noeviction`, and no RDB or AOF persistence. Counters are volatile. Redis restarts can reset quotas; this is not a durable or highly available quota service. All application instances should use consistent quota configuration.
+
+## Exact-Match Response Caching
+
+Caching is disabled by default because responses may contain tenant data.
+Enable only for workloads where this data-retention policy is acceptable.
+
+```properties
+guardrail.cache.enabled=false
+guardrail.cache.ttl-seconds=300
+```
+
+Set `GUARDRAIL_CACHE_ENABLED=true` to opt in and
+`GUARDRAIL_CACHE_TTL_SECONDS` to set a TTL from 1 to 3600 seconds.
+Changes require application restart. Successful simulated responses use
+the provider namespace `simulated-v1`; failure simulations bypass caching.
+Other providers must explicitly opt in with a versioned namespace covering
+response behavior.
+
+Keys have the form
+`guardrail:cache:v1:<organization-uuid>:<provider-namespace>:<sha256-of-utf8-prompt>`.
+The organization comes from authenticated credentials. Keys are shared by an
+organization's active API keys, never by different organizations. Exact case,
+whitespace and Unicode are preserved; strings that cannot be encoded as UTF-8
+bypass caching. Redis stores the response string, not a raw prompt key. SHA-256
+is not encryption and the response itself may repeat sensitive prompt data.
+
+The gateway authenticates, validates and checks RPM/TPM before cache lookup.
+A valid HIT returns the response with zero provider input/output tokens, zero
+cost, no budget reservation and no ledger row, even when the monthly budget
+is exhausted. Estimated savings use the current simulated pricing and cached
+response's token estimate. A MISS follows the normal budget/provider/settlement
+path, and only after settlement commits is the response stored with a TTL.
+Reads do not renew expiry. A cache read failure returns BYPASS and follows the
+normal financial path; a cache write failure does not undo a settled charge.
+The shared Redis quota check still fails closed if Redis is unavailable.
+
+| cacheStatus | Meaning |
+| --- | --- |
+| HIT | Valid cached response; no provider invocation |
+| MISS | Eligible cache lookup found no valid response; provider path used |
+| BYPASS | Cache disabled, provider ineligible, key ineligible or lookup unavailable |
+
+The chat response includes `cacheStatus` and `estimatedSavingsUsd`. The latter
+is zero for MISS/BYPASS; the monthly usage endpoint counts settled provider
+requests, not cache hits. There is no persistent hit/savings aggregate yet.
+
+Limitations: concurrent cold misses can independently invoke and charge the
+provider (no single-flight). There is no semantic lookup or global cache.
+The Redis store is volatile, uses local development security, and contains
+response bodies in plaintext. Hashing a prompt does not make it confidential.
+Production rollout requires retention, access control, encryption, cache
+invalidation and provider-specific request identity review.
 
 ## Provider Failure Simulation
 
@@ -631,6 +694,8 @@ Revoked API keys remain referenced by their historical billing and reservation e
 | GUARDRAIL_RPM | `120` |
 | GUARDRAIL_TPM | `120000` |
 | GUARDRAIL_AUTH_RPM | `600` |
+| GUARDRAIL_CACHE_ENABLED | `false` |
+| GUARDRAIL_CACHE_TTL_SECONDS | `300` (1–3600 seconds) |
 
 The default database password is for local development only.
 
@@ -669,7 +734,10 @@ mvn clean verify
 | BudgetGatewayTest | 4/4 |
 | RateLimitIntegrationTest | 9/9 |
 | RateLimitGatewayTest | 2/2 |
-| **Total** | **81/81** |
+| CacheIntegrationTest | 8/8 |
+| CacheGatewayTest | 5/5 |
+| ResponseCacheTest | 4/4 |
+| **Total** | **98/98** |
 
 | Verification | Result |
 | --- | --- |
@@ -689,7 +757,7 @@ mvn clean verify
 | Settlement rollback and month consistency | Passed |
 | Previous development billing records | Preserved |
 
-Last verified: December 18, 2026. `mvn clean verify`: 19.770 s. This is an observed local build duration, not a performance benchmark.
+Last verified: December 18, 2026. `mvn clean verify`: 21.592 s. This is an observed local build duration, not a performance benchmark.
 
 The test suite covers status and chat endpoints, invalid prompts, malformed JSON, request correlation, sensitive-data leakage regressions, simulated provider failures, configuration validation, thread interruption, Flyway migrations, database integrity constraints, authentication, authorization, tenant isolation, and API key lifecycle operations. Day 8 additionally verifies UTF-8 token
 estimation, exact and very small decimal costs, invalid prices, large token
@@ -701,6 +769,11 @@ pending reservation accounting, release, smaller actual charges, duplicate and
 invalid settlement protection, rollback, historical costs, UTC-month consistency,
 tenant ownership, zero-cost requests, output-bound enforcement, and cleanup failure
 and interruption handling. Day 10 adds 11 tests for shared organization quotas, independent tenants, dual-counter admission, concurrency, expiry, authentication throttling, malformed Redis state, and rejection before budget/provider work.
+
+Day 11 adds 17 tests covering exact prompt/provider/tenant identity, shared
+organization cache across active keys, expiry, zero charges on hits, exhausted
+budgets, quota ordering, revocation, cache read/write failure handling,
+oversized cache values, and non-population after provider or settlement failure.
 
 ### Manual Billing Verification (December 16, 2026)
 
@@ -756,6 +829,42 @@ During a deliberate Redis outage, the public status endpoint returned 200 and a 
 
 This is a local correctness and recovery experiment with simulated provider charges, not a throughput or availability benchmark. No real API charges were incurred.
 
+### Manual Exact-Match Cache Verification (December 18, 2026)
+
+Two local Java instances on ports 8080 (disabled) and 8081 (enabled), sharing
+PostgreSQL and Redis, with default simulated pricing, 250 ms provider delay,
+RPM=120, TPM=120000, and cache TTL=300 seconds. Each fresh organization sent
+10 sequential identical `Hello` requests; a third organization tested isolation.
+
+| Metric | Disabled | Enabled |
+| --- | ---: | ---: |
+| Successful HTTP chat requests | 10 | 10 |
+| Settled provider calls | 10 | 1 |
+| Cache hits | 0 | 9 |
+| Simulated cost (USD) | 0.000180 | 0.000018 |
+| Median HTTP latency (all baseline requests / cache hits only) | 281.42 ms | 5.47 ms |
+
+Estimated avoided simulated cost: $0.000162 (90%); cache hit rate: 90%.
+Cache-hit median HTTP latency was approximately 51.4 times lower than the
+baseline median in this specific experiment. The third tenant produced an
+independent MISS; Redis showed separate organization keys with remaining TTLs
+of 266 and 267 seconds. PostgreSQL confirmed 10, 1 and 1 ledger rows for the
+baseline, cached and isolation organizations respectively, and zero pending
+reservations for all three. No real LLM calls or charges occurred.
+
+Reproduction: start PostgreSQL and Redis with Docker Compose; build the JAR
+using Java 25, then run two instances with the same administrator credential
+and the configuration above (set `--server.port=8080 --guardrail.cache.enabled=false`
+and `--server.port=8081 --guardrail.cache.enabled=true --guardrail.cache.ttl-seconds=300`
+respectively; both use `--guardrail.provider.mode=SUCCESS --guardrail.provider.delay-ms=250`).
+Create fresh organizations using the administrator endpoint, send ten sequential
+authenticated identical prompts to each instance, and compare chat responses,
+HTTP timing, monthly usage, Redis TTL, and PostgreSQL ledger totals. Verify
+a third tenant's first request is a MISS.
+
+This is a small local simulation with artificially induced provider latency;
+it is not a production performance benchmark or a prediction of paid savings.
+
 ## Current Limitations
 
 - Budget enforcement currently applies only to bounded simulated provider calls through the cooperating application services. Real-provider token caps, charge reconciliation, and recovery require additional work.
@@ -764,7 +873,8 @@ This is a local correctness and recovery experiment with simulated provider char
 - Token counts and prices are simulated, not actual model tokenization or real provider charges.
 - The ledger records successful simulated provider usage; real-provider reconciliation and client retry idempotency are pending.
 - Usage is aggregated on demand for the current UTC month; historical usage queries are not exposed through the API.
-- Real LLM integration, caching, and automatic provider failover are pending.
+- Real LLM integration, semantic caching, and automatic provider failover are pending.
+- Exact-match caching is opt-in and organization-wide, with no concurrent miss deduplication, persistent savings aggregate or production data-retention controls.
 - Fixed windows allow boundary bursts. Redis quotas are volatile, uniform across organizations, and dependent on one local Redis service; no high availability.
 - Socket-peer authentication throttling can affect multiple clients behind a shared proxy and does not stop attacks from many IPs.
 - Redis reconnection is not instantaneous; requests can remain fail-closed during recovery.
@@ -786,6 +896,7 @@ This is a local correctness and recovery experiment with simulated provider char
 - [ADR-005: Simulated Token Accounting and Billing Ledger](docs/decisions/ADR-005-token-accounting-and-billing.md)
 - [ADR-006: Concurrency-Safe Budget Enforcement](docs/decisions/ADR-006-budget-enforcement.md)
 - [ADR-007: Redis Distributed Rate Limiting](docs/decisions/ADR-007-distributed-rate-limiting.md)
+- [ADR-008: Tenant-Isolated Exact-Match Response Caching](docs/decisions/ADR-008-exact-match-response-caching.md)
 - [Experiment 001: Provider Latency Simulation](docs/benchmarks/001-provider-latency-simulation.md)
 
 Architecture decisions, technical experiments, and benchmark results are maintained in `docs/`.
@@ -795,7 +906,7 @@ Architecture decisions, technical experiments, and benchmark results are maintai
 Currently under active development.
 
 The application foundation, provider simulation, structured error handling,
-PostgreSQL infrastructure, multi-tenant API key authentication, simulated token accounting, persistent billing, concurrency-safe budget enforcement, and Redis-backed rate limiting are implemented and tested.
-The next milestone is tenant-isolated exact-match response caching and measured simulated cost savings.
+PostgreSQL infrastructure, multi-tenant API key authentication, simulated token accounting, persistent billing, concurrency-safe budget enforcement, Redis-backed rate limiting, and opt-in exact-match response caching are implemented and tested.
+The next milestone is provider resilience: routing, timeouts, circuit breaking, and safe failover.
 
 GuardRail is currently intended for local development and testing, not production use.

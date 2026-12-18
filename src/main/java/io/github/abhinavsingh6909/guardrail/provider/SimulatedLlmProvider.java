@@ -2,6 +2,7 @@ package io.github.abhinavsingh6909.guardrail.provider;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -23,6 +24,12 @@ public class SimulatedLlmProvider implements LlmProvider {
         }
         this.mode = Objects.requireNonNull(mode);
         this.delayMillis = delayMillis;
+    }
+
+    @Override
+    public Optional<String> cacheNamespace() {
+        // Failure simulations must not be masked by cached successful responses.
+        return mode == SimulationMode.SUCCESS ? Optional.of("simulated-v1") : Optional.empty();
     }
 
     @Override

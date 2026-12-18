@@ -1,7 +1,9 @@
 package io.github.abhinavsingh6909.guardrail.service;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -13,28 +15,34 @@ import io.github.abhinavsingh6909.guardrail.billing.BudgetService;
 import io.github.abhinavsingh6909.guardrail.billing.PricingEngine;
 import io.github.abhinavsingh6909.guardrail.billing.PricingEngine.Charge;
 import io.github.abhinavsingh6909.guardrail.billing.TokenEstimator;
+import io.github.abhinavsingh6909.guardrail.cache.ResponseCache;
+import io.github.abhinavsingh6909.guardrail.cache.ResponseCache.Status;
 import io.github.abhinavsingh6909.guardrail.dto.ChatRequest;
 import io.github.abhinavsingh6909.guardrail.dto.ChatResponse;
 import io.github.abhinavsingh6909.guardrail.provider.LlmProvider;
-import io.github.abhinavsingh6909.guardrail.security.TenantPrincipal;
 import io.github.abhinavsingh6909.guardrail.ratelimit.RateLimitService;
+import io.github.abhinavsingh6909.guardrail.security.TenantPrincipal;
 
 @Service
 public class GatewayService {
     private static final Logger logger = LoggerFactory.getLogger(GatewayService.class);
+    private static final BigDecimal ZERO_COST = BigDecimal.ZERO.setScale(12);
     private final LlmProvider provider;
     private final TokenEstimator tokenEstimator;
     private final PricingEngine pricingEngine;
     private final BudgetService budgetService;
     private final RateLimitService rateLimiter;
+    private final ResponseCache cache;
 
     public GatewayService(LlmProvider provider, TokenEstimator tokenEstimator,
-                          PricingEngine pricingEngine, BudgetService budgetService, RateLimitService rateLimiter) {
+                          PricingEngine pricingEngine, BudgetService budgetService,
+                          RateLimitService rateLimiter, ResponseCache cache) {
         this.provider = provider;
         this.tokenEstimator = tokenEstimator;
         this.pricingEngine = pricingEngine;
         this.budgetService = budgetService;
         this.rateLimiter = rateLimiter;
+        this.cache = cache;
     }
 
     // Do not annotate this orchestration method with @Transactional.
@@ -47,37 +55,58 @@ public class GatewayService {
         int maxOutputTokens = tokenEstimator.estimateBytes(maxOutputBytes);
         Charge maximum = pricingEngine.calculate(inputTokens, maxOutputTokens);
 
+        // Cache hits consume the same conservative admission quota as misses.
         rateLimiter.checkChat(principal.organizationId(), Math.addExact(inputTokens, maxOutputTokens));
-        budgetService.reserve(requestId, principal, maximum.costUsd());
 
+        Optional<String> key = cache.keyFor(principal.organizationId(),
+            provider.cacheNamespace(), request.prompt());
+        Status cacheStatus = Status.BYPASS;
+        if (key.isPresent()) {
+            var lookup = cache.lookup(key.get(), maxOutputBytes);
+            cacheStatus = lookup.status();
+            if (cacheStatus == Status.HIT) {
+                String cached = lookup.response();
+                BigDecimal savings = pricingEngine.calculate(inputTokens,
+                    tokenEstimator.estimate(cached)).costUsd();
+                // No provider invocation, reservation or billing row on a cache hit.
+                return new ChatResponse(provider.name(), cached,
+                    new ChatUsage(0, 0, ZERO_COST, true), Status.HIT, savings);
+            }
+        }
+
+        budgetService.reserve(requestId, principal, maximum.costUsd());
+        String response;
+        ChatUsage usage;
+        String providerName;
         try {
-            String response = provider.generate(request.prompt());
+            response = provider.generate(request.prompt());
             int outputBytes = response.getBytes(StandardCharsets.UTF_8).length;
             if (outputBytes > maxOutputBytes) {
                 throw new BudgetService.InvalidReservationException();
             }
             int outputTokens = tokenEstimator.estimateBytes(outputBytes);
             Charge charge = pricingEngine.calculate(inputTokens, outputTokens);
-            String providerName = provider.name();
-
+            providerName = provider.name();
             budgetService.settle(requestId, principal, providerName,
                 inputTokens, outputTokens, charge);
-
-            return new ChatResponse(providerName, response,
-                new ChatUsage(inputTokens, outputTokens, charge.costUsd(), true));
+            usage = new ChatUsage(inputTokens, outputTokens, charge.costUsd(), true);
         } catch (RuntimeException failure) {
             releaseAfterFailure(requestId, principal);
             throw failure;
         }
+
+        // Cache writes are after the financial transaction has committed.
+        if (cacheStatus == Status.MISS) {
+            cache.store(key.orElseThrow(), response, maxOutputBytes);
+        }
+        return new ChatResponse(providerName, response, usage, cacheStatus, ZERO_COST);
     }
 
     private void releaseAfterFailure(UUID requestId, TenantPrincipal principal) {
-        // Permit cleanup of an interrupted simulated request, then restore the flag.
         boolean interrupted = Thread.interrupted();
         try {
             budgetService.release(requestId, principal);
         } catch (RuntimeException cleanupFailure) {
-            // Fail closed: an unresolved reservation continues consuming budget.
             logger.warn("Reservation cleanup failed: requestId={}", requestId);
         } finally {
             if (interrupted) {

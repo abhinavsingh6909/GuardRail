@@ -105,13 +105,15 @@ Verified locally: 81/81 automated tests passing on Java 25, December 18, 2026. T
 
 Day 11
 
-- [ ] Exact-match response caching
-- [ ] Tenant-isolated cache keys
-- [ ] Cache expiration
-- [ ] Cache hit and miss tracking
-- [ ] Cache correctness and isolation tests
-- [ ] Cost-saving measurements
-- [ ] Experimental semantic caching (stretch)
+- [x] Exact-match response caching
+- [x] Tenant-isolated cache keys
+- [x] Cache expiration
+- [x] Cache hit and miss tracking
+- [x] Cache correctness and isolation tests
+- [x] Cost-saving measurements
+- [ ] Experimental semantic caching (deferred until correctness and quality review)
+
+Verified locally: 98/98 tests passing on Java 25, December 18, 2026. Ten identical sequential requests per tenant: ten provider calls without caching vs. one with caching, nine hits, 90% lower simulated cost, zero pending reservations. Cache-hit median latency was 5.47 ms vs. 281.42 ms baseline under a 250 ms simulated provider delay. Local simulation only.
 
 ## Phase 8 - Provider Resilience
 

@@ -3,13 +3,13 @@
 ## Current Status
 
 - Start date: 2026-12-09
-- Current development day: 10
-- Current phase: Distributed rate limiting
+- Current development day: 11
+- Current phase: Exact-match response caching
 - Development strategy: Accelerated implementation
 - Target completion date: 2026-12-23
 - Application status: Verified locally
-- Automated tests: 81 passing
-- Previous committed checkpoint: `8c6f486` (Day 9)
+- Automated tests: 98 passing
+- Previous committed checkpoint: `ff46160` (Day 10)
 
 ## Development Environment
 
@@ -19,7 +19,7 @@
 | Java | Temurin 25.0.5.1 LTS |
 | Backend | Spring Boot 4.0.10 |
 | Database | PostgreSQL 16.16 |
-| Quota store | Redis 7 |
+| Quota and cache store | Redis 7 |
 | Build | Maven |
 | IDE | Visual Studio Code |
 | Local infrastructure | Docker Compose |
@@ -38,16 +38,16 @@
 
 - [x] Concurrency-safe budget reservations and settlement
 - [x] Redis distributed request/token quotas and authentication throttling
+- [x] Tenant-isolated exact-match response caching
 
-## Current Tasks - Day 10
+## Current Tasks - Day 11
 
-- [x] Integrate Redis and Spring Data Redis
-- [x] Atomic Lua RPM/TPM admission and TTL preservation
-- [x] Shared quotas across API keys and independent organization counters
-- [x] Source-peer credential throttling and fail-closed errors
-- [x] Verify 81 automated tests and two-instance HTTP experiment
-- [x] Verify Redis outage and reconnection without restarting applications
-- [ ] Commit and review Day 10 source on GitHub
+- [x] Opt-in Redis exact-match cache and versioned tenant/provider key
+- [x] Cache expiry, status and estimated savings fields
+- [x] Quota-before-cache and charge-only-on-provider-path behavior
+- [x] Verify 98 automated tests and cache cost experiment
+- [x] Verify TTL, tenant separation and ledger totals
+- [ ] Commit and review Day 11 source on GitHub
 
 ## Implemented Features
 
@@ -100,16 +100,25 @@
 - Retry-After on temporary quota rejection; fail closed on Redis errors.
 - Isolated Redis test containers.
 
+### Exact-match response caching
+
+- Disabled by default; configurable 1–3600 second TTL (default 300).
+- Authenticated organization, provider namespace and SHA-256 exact UTF-8 prompt key.
+- HIT returns zero provider usage; MISS and BYPASS retain normal budget and settlement behavior.
+- Conservative RPM/TPM admission precedes lookup; cache hits do not bypass quota or authentication.
+- Populate cache only after successful settlement; best-effort cache failures.
+- Per-response cache status and estimated savings; no persistent cache metrics.
+
 ### Testing
 
 - JUnit, MockMvc, AssertJ, Mockito, OutputCaptureExtension, and Testcontainers.
 - Real PostgreSQL and Redis test containers separated from development data.
-- 81 passing tests across twelve test classes.
+- 98 passing tests across fifteen test classes.
 
 ## Architecture Decisions
 
 - Use Java 25, Spring Boot, and a modular monolith initially.
-- PostgreSQL is the authoritative persistent data store; Redis holds volatile rate-limit counters; caching is planned.
+- PostgreSQL is the authoritative persistent data store; Redis holds volatile rate-limit counters and optional cached response bodies.
 - Simulated providers support deterministic, zero-cost testing.
 - Use Java records, Jakarta Validation, a provider interface, and constructor injection.
 - Use centralized error handling, stable error codes, server-generated UUIDs, and MDC cleanup in finally.
@@ -135,7 +144,8 @@
 - Read monthly totals from a single SQL snapshot.
 
 - Use one atomic Redis quota key per organization, preserve first-admission TTL, count maximum estimated tokens, and never refund admitted quota.
-- Fail closed during Redis errors and throttle credential-bearing requests using socket peer addresses.
+- Fail closed during Redis quota errors and throttle credential-bearing requests using socket peer addresses.
+- Use exact-match opt-in caching after quotas and before budget reservation; store only after settlement, with non-sliding TTL.
 
 ## Known Limitations
 
@@ -144,7 +154,7 @@
 - Per-organization locking and aggregation may require optimization after measurement; multi-instance HTTP stress testing is pending.
 - No client-facing HTTP retry idempotency or real-provider charge reconciliation.
 - Ledger rows may remain committed even if response delivery fails.
-- No response caching. Fixed-window quota counters reset on Redis restart; no Redis high availability or per-tenant policy configuration.
+- Exact-match cache is opt-in; no semantic caching, concurrent miss deduplication, persistent hit aggregation, or production response retention/security controls. Fixed-window quota counters reset on Redis restart; no Redis high availability or per-tenant policy configuration.
 - No automatic retries, upstream timeouts, circuit breakers, or provider failover.
 - Single administrator credential; no granular key permissions or administrator-assisted last-key recovery.
 - Authentication throttling is source-IP based; shared proxies and distributed attacks remain limitations. Complete HTTP body-size enforcement is pending.
@@ -156,12 +166,12 @@
 
 ## Next Development Session
 
-Day 11 - Response Caching.
+Day 12 - Provider Resilience.
 
-- Implement exact-match tenant-isolated Redis response caching.
-- Define cache identity, expiration, failure behavior, and billing semantics.
-- Verify cache hits, misses, isolation, and simulated cost savings.
-- Continue financial and security review before release.
+- Introduce provider routing and bounded timeouts.
+- Design circuit breaking and safe failure/failover behavior.
+- Protect budget settlement from duplicate attempts and ambiguous provider outcomes.
+- Test authenticated failure paths; continue financial and security review before release.
 
 ## Development Log
 
@@ -322,4 +332,39 @@ Integrated Redis 7, Spring Data Redis/Lettuce, organization RPM/TPM quotas, atom
 - New Netty macOS DNS warning and existing non-blocking diagnostics remain scheduled for final review.
 - No real API charges. Local correctness experiment only, not a throughput benchmark.
 
-Day 10 documentation prepared after local verification; Git checkpoint and source review pending.
+Day 10 committed checkpoint: `ff46160`, verified before installing Day 11.
+
+### Day 11 - 2026-12-18
+
+Implemented opt-in, tenant-isolated exact-match response caching using Redis.
+The gateway checks quota before cache lookup, skips financial mutations and
+provider calls on hits, and stores eligible misses only after settlement.
+
+- Java 25.0.5.1; Spring Boot 4.0.10; PostgreSQL 16.16; Redis 7; Apple Silicon.
+- Maven clean verify: 98/98 tests passed, zero failures/errors/skipped; executable JAR packaged; 21.592 s.
+- 17 additional tests: 8 CacheIntegrationTest, 5 CacheGatewayTest, 4 ResponseCacheTest.
+- Flyway V1–V3 validated without schema changes; both application instances returned HTTP 200 status.
+- Two local instances: cache disabled on 8080 and enabled on 8081; provider delay 250 ms; TTL 300 seconds; identical Hello prompt on each of ten sequential requests per fresh tenant.
+
+| Metric | Disabled | Enabled |
+| --- | ---: | ---: |
+| Successful HTTP requests | 10 | 10 |
+| Settled provider calls | 10 | 1 |
+| Cache hits | 0 | 9 |
+| Simulated cost (USD) | 0.000180 | 0.000018 |
+| Median latency (baseline all requests / cache hits only) | 281.42 ms | 5.47 ms |
+
+Estimated savings: USD 0.000162 (90%); cache hit rate 90%.
+The third tenant missed independently. Two separate Redis keys had TTLs of
+266 and 267 seconds. PostgreSQL confirmed 10, 1 and 1 provider ledger rows
+respectively, matching expected costs; zero pending reservations for all Day 11
+experiment organizations. No paid provider calls. Results apply only to the
+local simulated sequential workload, not production traffic.
+
+IDE: 0 errors, 11 warnings, 1 informational diagnostic in the supplied
+screenshots; individual warnings not yet inspected. Netty macOS DNS fallback
+warning persists. Code formatting and diagnostics remain release-hardening
+tasks, not evidence of a failed build.
+
+Day 11 implementation verified locally; documentation prepared. Git commit
+and committed-source review pending.

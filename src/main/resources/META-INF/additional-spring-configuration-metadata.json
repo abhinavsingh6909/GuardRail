@@ -46,6 +46,18 @@
       "type": "java.lang.Integer",
       "description": "Credential-bearing requests per socket peer in a fixed window.",
       "defaultValue": 600
+    },
+    {
+      "name": "guardrail.cache.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Opt in to tenant-isolated exact-match response caching.",
+      "defaultValue": false
+    },
+    {
+      "name": "guardrail.cache.ttl-seconds",
+      "type": "java.lang.Integer",
+      "description": "Response cache TTL in seconds (1 to 3600).",
+      "defaultValue": 300
     }
   ]
 }

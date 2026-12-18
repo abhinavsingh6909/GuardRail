@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 
 import io.github.abhinavsingh6909.guardrail.billing.BudgetService;
+import io.github.abhinavsingh6909.guardrail.cache.ResponseCache;
 import io.github.abhinavsingh6909.guardrail.ratelimit.RateLimitService;
 import io.github.abhinavsingh6909.guardrail.billing.PricingEngine;
 import io.github.abhinavsingh6909.guardrail.billing.TokenEstimator;
@@ -27,7 +28,7 @@ class BudgetGatewayTest {
     private final UUID requestId = UUID.randomUUID();
 
     private GatewayService gateway(PricingEngine pricing) {
-        return new GatewayService(provider, new TokenEstimator(), pricing, budget, mock(RateLimitService.class));
+        return new GatewayService(provider, new TokenEstimator(), pricing, budget, mock(RateLimitService.class), mock(ResponseCache.class));
     }
 
     @Test

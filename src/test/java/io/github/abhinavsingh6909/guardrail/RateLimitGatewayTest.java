@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import io.github.abhinavsingh6909.guardrail.billing.BudgetService;
+import io.github.abhinavsingh6909.guardrail.cache.ResponseCache;
 import io.github.abhinavsingh6909.guardrail.billing.PricingEngine;
 import io.github.abhinavsingh6909.guardrail.billing.TokenEstimator;
 import io.github.abhinavsingh6909.guardrail.dto.ChatRequest;
@@ -22,7 +23,7 @@ class RateLimitGatewayTest {
     private final RateLimitService limiter = mock(RateLimitService.class);
     private final TenantPrincipal principal = new TenantPrincipal(UUID.randomUUID(), UUID.randomUUID());
     private final GatewayService gateway = new GatewayService(provider, new TokenEstimator(),
-        new PricingEngine(BigDecimal.ONE, new BigDecimal("2")), budget, limiter);
+        new PricingEngine(BigDecimal.ONE, new BigDecimal("2")), budget, limiter, mock(ResponseCache.class));
 
     @Test
     void deniedRateLimitMustNotReserveOrCallProvider() {
