@@ -13,6 +13,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -21,6 +23,7 @@ import io.github.abhinavsingh6909.guardrail.billing.BudgetService;
 import io.github.abhinavsingh6909.guardrail.ratelimit.RateLimitService;
 import io.github.abhinavsingh6909.guardrail.dto.ApiError;
 import io.github.abhinavsingh6909.guardrail.dto.ChatRequest;
+import io.github.abhinavsingh6909.guardrail.filter.ChatMetricsFilter;
 import io.github.abhinavsingh6909.guardrail.filter.RequestIdFilter;
 import io.github.abhinavsingh6909.guardrail.tenant.TenantService;
 
@@ -114,6 +117,11 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<ApiError> error(HttpStatus status, String code, String message) {
+        // Only server-defined error codes are attached to the current MVC request.
+        // Direct unit calls may have no servlet request context.
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            attributes.getRequest().setAttribute(ChatMetricsFilter.ERROR_CODE, code);
+        }
         String requestId = MDC.get(RequestIdFilter.REQUEST_ID);
         logger.warn("Request rejected: code={}, requestId={}", code, requestId);
         return ResponseEntity.status(status).body(new ApiError(code, message, requestId));

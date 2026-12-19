@@ -3,13 +3,13 @@
 ## Current Status
 
 - Start date: 2026-12-09
-- Current development day: 12
-- Current phase: Provider resilience
+- Current development day: 13
+- Current phase: Observability and performance
 - Development strategy: Accelerated implementation
 - Target completion date: 2026-12-23
 - Application status: Verified locally
-- Automated tests: 117 passing (98 previously verified; 19 added; zero failures/errors/skipped)
-- Previous committed checkpoint: `f07f9d8` (Day 11)
+- Automated tests: 128 passing (117 previously verified; 11 added; zero failures/errors/skipped)
+- Previous committed checkpoint: `4d0a7b2` (Day 12, verified on GitHub)
 
 ## Development Environment
 
@@ -40,16 +40,19 @@
 - [x] Redis distributed request/token quotas and authentication throttling
 - [x] Tenant-isolated exact-match response caching
 - [x] Opt-in simulated provider resilience and local verification
+- [x] Administrator-only bounded chat metrics, safe logging and local performance experiment
 
-## Current Tasks - Day 12
+## Current Tasks - Day 13
 
-- [x] Opt-in primary/fallback simulator routing and bounded timeout
-- [x] Independent provider circuits, single recovery probes and bounded executor
-- [x] Conservative non-retry policy, one reservation and actual winning-provider ledger identity
-- [x] Successful Maven build and authenticated three-scenario resilience experiment
-- [x] Verify PostgreSQL settled and released reservation totals
-- [x] Confirm full Surefire report count (117 tests, zero failures/errors/skipped)
-- [ ] Commit and review Day 12 source on GitHub
+- [x] Verify Day 12 commit on GitHub
+- [x] Implement bounded chat metrics and administrator-only access
+- [x] Measure synchronous HTTP latency, status, in-flight, thread and successful-response metadata
+- [x] Add metric, filter and authenticated integration tests
+- [x] Confirm full Surefire count (128 tests, zero failures/errors/skipped)
+- [x] Run local platform/virtual thread comparison and generate report
+- [x] Verify settled ledger totals, zero-budget probes and absence of pending reservations
+- [x] Verify request-ID correlation and sensitive-log checks in tested paths
+- [ ] Commit and review Day 13 source on GitHub
 
 ## Implemented Features
 
@@ -121,11 +124,19 @@
 - One budget reservation across routes; winning provider identity travels with result; failed simulated requests release pending reservations.
 - Routed requests bypass caching; direct Day 11 cache behavior remains unchanged.
 
+### Observability and performance
+
+- Exact synchronous chat endpoint timing before security and completion counting in finally.
+- Fixed-vocabulary, process-local synchronized counters and coherent snapshots for statuses, in-flight, peak, thread type, latency histogram and successful responses' cache/route/attempt metadata.
+- Administrator-only metrics endpoint. No user content, identifiers, credentials or arbitrary path labels.
+- Debug completion logs carry request correlation, numeric timing, status and actual thread type only.
+- Repeatable authenticated platform/virtual-thread experiment with warm-up exclusion, independent financial verification and local JSON results.
+
 ### Testing
 
 - JUnit, MockMvc, AssertJ, Mockito, OutputCaptureExtension, and Testcontainers.
 - Real PostgreSQL and Redis test containers separated from development data.
-- 117 passing tests across twenty test classes (98 verified on Day 11; 19 added on Day 12). Latest Maven build and Surefire report verification succeeded.
+- 128 passing tests (117 verified on Day 12; 11 added on Day 13), zero failures/errors/skipped. Local executable application and HTTP experiment verified.
 
 ## Architecture Decisions
 
@@ -160,6 +171,8 @@
 - Use exact-match opt-in caching after quotas and before budget reservation; store only after settlement, with non-sliding TTL.
 - Opt-in simulation-only routing, distinct local circuits and bounded executor; fall back only on definite non-chargeable simulated rejection or open primary circuit.
 - Preserve one request reservation with winning provider identity and bypass the cache for routed requests.
+- Collect a fixed-vocabulary, process-local operational snapshot; separate metrics from the persistent financial ledger. Keep the lock limited to in-memory updates.
+- Limit operational telemetry to administrators and verify actual thread mode when benchmarking. Preserve client and server timing as distinct measurements.
 
 ## Known Limitations
 
@@ -170,6 +183,8 @@
 - Ledger rows may remain committed even if response delivery fails.
 - Exact-match cache is opt-in; no semantic caching, concurrent miss deduplication, persistent hit aggregation, or production response retention/security controls. Fixed-window quota counters reset on Redis restart; no Redis high availability or per-tenant policy configuration.
 - No automatic retries or real-provider adapters; opt-in simulated timeout/failover and circuit breakers are local per process. No distributed circuit state or guaranteed real-upstream cancellation. Routed traffic bypasses caching.
+- Chat metrics reset on restart and do not aggregate across instances; cache/route/attempt metrics only describe successful responses. No external metrics exporter or distributed tracing.
+- One platform-first local performance experiment with a 16-thread baseline is not a general concurrency or production capacity benchmark; no isolated queue or database wait instrumentation yet.
 - Single administrator credential; no granular key permissions or administrator-assisted last-key recovery.
 - Authentication throttling is source-IP based; shared proxies and distributed attacks remain limitations. Complete HTTP body-size enforcement is pending.
 - Production TLS and comprehensive security review pending.
@@ -180,12 +195,12 @@
 
 ## Next Development Session
 
-Day 13 - Observability and Performance.
+Day 14 - Release hardening.
 
-- Add low-cardinality operational metrics for request latency, status, cache, routing and quota decisions.
-- Run reproducible local load tests and record throughput/latency/financial correctness.
-- Assess bounded concurrency and virtual-thread trade-offs where applicable.
-- Verify request context and sensitive logging; defer release formatting and hardening to Day 14.
+- Review formatting/imports, warnings, dependency and IDE diagnostics.
+- Add repeatable CI and application container packaging; verify the build and full regression suite.
+- Review authorization, key recovery, body limits, error handling, financial invariants and operational limitations.
+- Complete setup, architecture, benchmark and demonstration documentation; prepare initial release only after verification.
 
 ## Development Log
 
@@ -409,4 +424,51 @@ All settled ledger rows named simulated-fallback. No paid API calls, no pending
 reservations. The script output ended PROVIDER RESILIENCE EXPERIMENT PASSED.
 This was a correctness experiment using artificial latency, not production performance.
 The supplied VS Code screenshots show zero errors, eleven warnings and one information
-diagnostic; release cleanup remains pending. Git commit and committed-source review pending.
+diagnostic; release cleanup remains pending. Day 12 committed checkpoint: `4d0a7b2`, verified before Day 13.
+
+
+### Day 13 - 2026-12-19
+
+Implemented bounded process-local operational metrics for synchronous chat
+requests, with administrator-only GET /api/v1/admin/metrics, coherent snapshots
+and debug-level request completion logging. No new Maven dependencies or
+database migrations. Added a reproducible authenticated local workload runner
+(`scripts/day13-demo.py`) and virtual-thread verification.
+
+- 11 additional tests (6 ChatMetricsTest, 3 ChatMetricsFilterTest, 2 ObservabilityIntegrationTest).
+- Local Surefire XML aggregate: 128 tests, 0 failures, 0 errors, 0 skipped.
+- Two sequential application processes; 100 ms simulated provider delay,
+  48 client workers, 120 measured and 16 sequential warm-up requests per mode,
+  Hikari pool 10 and platform request pool 16. Cache/resilience disabled,
+  both modes using the same default simulated prices.
+- Both measured workloads returned 120 HTTP 200 responses; actual virtual
+  thread counts 0 and 120 respectively. No paid provider calls.
+
+| Metric | Platform | Virtual |
+| --- | ---: | ---: |
+| Throughput (req/s) | 117.15 | 197.70 |
+| Median HTTP latency (ms) | 344.83 | 188.73 |
+| P95 HTTP latency (ms) | 416.78 | 265.07 |
+| Mean server filter latency (ms) | 124.65 | 198.80 |
+| Peak in-flight (since startup) | 16 | 48 |
+| Settled provider calls with warm-up | 136 | 136 |
+| Simulated cost (USD) | 0.002448 | 0.002448 |
+| Pending reservation USD | 0 | 0 |
+
+Observed throughput increased 68.8%, median HTTP latency fell 45.3% and p95
+fell 36.4%; mean server filter latency increased 59.5%. The filter does not
+measure pre-filter queue wait, so the higher server latency is compatible
+with lower client-side latency and more requests admitted concurrently.
+Potential database contention is a hypothesis, not directly measured.
+
+The script reported metrics/ledger agreement, administrator-only access,
+request-ID correlation and sensitive-log checks passed. Independent PostgreSQL
+queries confirmed 136 settled rows each for Day13Platform-9ef8a7e7 and
+Day13Virtual-bc2304b0; both separate probe organizations had zero settled rows,
+all four had zero outstanding RESERVED rows. Combined simulated ledger cost
+was USD 0.004896. Local JSON report saved as target/day13-performance.json;
+this documentation transcribes the supplied terminal summary, not its raw
+sample array. One run per mode, deliberately bounded platform baseline,
+local synthetic delay, not a production or universal performance claim.
+
+Day 13 source and documentation commit pending. Next: Day 14 release hardening.

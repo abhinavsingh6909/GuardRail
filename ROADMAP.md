@@ -2,7 +2,7 @@
 
 ## Objective
 
-Build a cost-aware, multi-tenant AI API gateway with secure authentication, financial correctness, distributed rate limiting, caching, and provider resilience.
+Build a cost-aware, multi-tenant AI API gateway with secure authentication, financial correctness, distributed rate limiting, caching, provider resilience, and bounded operational observability.
 
 ## Development Schedule
 
@@ -134,13 +134,22 @@ Verified locally December 19, 2026: Maven BUILD SUCCESS, 117/117 tests passed (1
 
 Day 13
 
-- [ ] Application metrics
-- [ ] Request latency measurements
-- [ ] Throughput measurements
-- [ ] Concurrent load testing
-- [ ] Virtual thread experiments
-- [ ] Reproducible performance reports
-- [ ] Request context and sensitive-log verification
+- [x] Administrator-only bounded, process-local chat metrics
+- [x] Request latency measurements (server filter and client HTTP)
+- [x] Throughput measurements
+- [x] Concurrent load testing
+- [x] Virtual thread experiment with actual request-thread verification
+- [x] Reproducible performance runner and local JSON reports
+- [x] Request context and sensitive-log verification
+
+Verified locally December 19, 2026: 128/128 tests, zero failures/errors/skipped.
+Both configurations served 120/120 measured requests, with 48 concurrent clients
+and simulated 100 ms provider delay. Throughput was 117.15 vs. 197.70 req/s
+(16 platform threads vs. virtual threads); median HTTP latency 344.83 vs.
+188.73 ms; p95 416.78 vs. 265.07 ms. Mean server filter latency rose from 124.65
+to 198.80 ms. Identical 136 settled calls and USD 0.002448 per workload including
+warm-up; no charges for the separate zero-budget probes, no outstanding
+reservations. Single local run per configuration, not a production benchmark.
 
 ## Phase 10 - Release
 
@@ -180,5 +189,5 @@ Features that cannot be completed safely within the initial release schedule wil
 - Granular API key scopes
 - Advanced semantic caching
 - Administrative dashboard
-- Distributed tracing
+- External metrics export, distributed aggregation and distributed tracing
 - Cloud deployment and production TLS

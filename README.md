@@ -83,20 +83,28 @@ between client applications and LLM providers.
 - Actual winning provider identity follows the response into the ledger; one reservation per request, no settled charge for failed simulated requests.
 - Routed requests deliberately bypass caching; direct provider caching remains unchanged.
 
+### Observability and Performance
+
+- Administrator-only, process-local chat metrics at `GET /api/v1/admin/metrics`.
+- Coherent, bounded-cardinality snapshots of request counts, in-flight requests, peak concurrency, HTTP statuses, rejection classes, latency buckets and actual request-thread type.
+- Successful-response cache, route and provider-attempt counters; no prompts, response text, credentials, tenant IDs or arbitrary request paths in metric labels.
+- Debug-level completion logs with server-generated request ID, HTTP status, elapsed time and thread type.
+- Reproducible authenticated platform-thread vs. virtual-thread experiment with independent ledger/reservation verification; 128 automated tests passed locally.
+
 ### Database and Testing
 
 - PostgreSQL persistence using Spring JDBC and HikariCP
 - Docker Compose database environment and Flyway migrations
 - Organization and API key schema with database constraints and indexes
 - Isolated PostgreSQL and Redis integration testing using Testcontainers
-- 117 passing automated tests (98 previously verified plus 19 Day 12 tests); latest local Maven build and provider-resilience experiment succeeded.
+- 128 passing automated tests (117 previously verified plus 11 Day 13 tests), zero failures, errors or skipped tests; latest local HTTP performance experiment and ledger checks succeeded.
 
 ## Planned Features
 
 - Semantic caching (experimental)
 - Real-provider adapters and charge-aware routing/reconciliation
-- Application metrics and observability
-- Performance benchmarking
+- External metrics export, dashboards, and distributed tracing
+- Additional repeated and multi-instance performance experiments
 - Continuous integration and application container packaging
 
 ## Technology Stack
@@ -207,6 +215,7 @@ export GUARDRAIL_ADMIN_KEY="$(cat "$HOME/.guardrail/admin-key")"
 | --- | --- | --- |
 | GET | `/api/v1/status` | Public |
 | POST | `/api/v1/admin/organizations` | Administrator |
+| GET | `/api/v1/admin/metrics` | Administrator |
 | POST | `/api/v1/chat` | Tenant |
 | GET | `/api/v1/organization` | Tenant |
 | GET | `/api/v1/usage` | Tenant |
@@ -703,6 +712,78 @@ Circuit state and executor capacity are local to each application process and sh
 
 The [resilience demonstration script](scripts/day12-demo.py) runs three application configurations sequentially, checks authenticated HTTP responses, accounting and reservation totals, and stops its own Java processes. See the verification section for reproduction.
 
+## Observability and Performance
+
+The administrator can read a coherent process-local snapshot while the gateway is running:
+
+```bash
+curl -fsS http://localhost:8080/api/v1/admin/metrics \
+  -H "X-Admin-Key: $GUARDRAIL_ADMIN_KEY" | python3 -m json.tool
+```
+
+Anonymous callers receive 401 and tenant credentials receive 403. A metrics read
+does not itself increment chat metrics. Only exact synchronous POST /api/v1/chat
+requests are counted, including security and validation rejections.
+Independent app instances have separate counters; a restart resets them.
+
+| Snapshot field | Meaning |
+| --- | --- |
+| `started`, `completed`, `inFlight`, `peakInFlight` | Request lifecycle and peak since startup |
+| `statusCounts`, `rejectionCounts` | Fixed HTTP status and known rejection buckets; pre-MVC 429s use OTHER_429 |
+| `successfulCacheCounts`, `successfulRouteCounts`, `successfulProviderAttempts` | Successful HTTP 200 response metadata only |
+| `virtualThreadRequests`, `platformThreadRequests` | Actual request-thread type |
+| `totalLatencyNanos`, `maxLatencyNanos`, `latencyBuckets` | Server-side elapsed time in the filter; disjoint histogram buckets |
+
+The latency histogram is not a percentile estimator; the runner computes
+nearest-rank p95 and median from individual measured HTTP client latencies.
+Server filter timing excludes requests queued before the filter and final
+network delivery. PostgreSQL remains the authoritative billing ledger.
+
+Reproduce the local benchmark from the repository root with Docker Desktop
+running, an executable JAR, administrator key exported and port 8080 free:
+
+```bash
+docker compose up -d --wait
+mvn clean verify
+python3 -u scripts/day13-demo.py
+```
+
+The runner starts and stops two owned app processes sequentially. It compares
+a 16-thread platform request pool with the Spring Boot virtual-thread mode
+using 48 concurrent clients, 120 measured requests and 16 warm-up requests
+per configuration. The simulated provider sleeps 100 ms; Hikari pool is 10,
+JVM heap cap 384 MiB, cache and failover disabled. Full machine/JVM configuration,
+individual HTTP samples and metrics deltas are written locally to
+`target/day13-performance.json` (not committed automatically).
+
+### Observed local results (December 19, 2026)
+
+| Metric | 16 platform threads | Virtual threads |
+| --- | ---: | ---: |
+| Successful measured HTTP requests | 120 | 120 |
+| Throughput (requests/s) | 117.15 | 197.70 |
+| Median HTTP latency (ms) | 344.83 | 188.73 |
+| P95 HTTP latency (ms) | 416.78 | 265.07 |
+| Mean server filter latency (ms) | 124.65 | 198.80 |
+| Peak in-flight (since startup) | 16 | 48 |
+| Actual virtual-thread requests | 0 | 120 |
+| Settled provider calls (including warm-up) | 136 | 136 |
+| Simulated cost (USD, including warm-up) | 0.002448 | 0.002448 |
+| Pending reservations (USD) | 0 | 0 |
+
+In this configured experiment, measured throughput increased 68.8%, median HTTP
+latency decreased 45.3%, and p95 decreased 36.4%. Mean server filter latency
+increased 59.5%. More concurrent requests entered the filter in virtual mode;
+less pre-filter queuing and greater internal contention are plausible explanations,
+not separately measured causes. Financial results were identical, and both
+zero-budget probe organizations had zero settled charges.
+
+One local run per mode, platform first, simulated I/O, deliberately bounded
+platform pool, debug logging and shared database resources. No paid calls.
+This is not a general claim of virtual-thread superiority or production capacity.
+See [Experiment 002](docs/benchmarks/002-concurrency-and-observability.md) and
+[ADR-010](docs/decisions/ADR-010-operational-metrics.md).
+
 ## Database Architecture
 
 GuardRail uses PostgreSQL as its persistent data store and Spring JDBC for explicit SQL-based database access.
@@ -855,6 +936,31 @@ organization cache across active keys, expiry, zero charges on hits, exhausted
 budgets, quota ordering, revocation, cache read/write failure handling,
 oversized cache values, and non-population after provider or settlement failure.
 
+### Day 13 Verification Results (December 19, 2026)
+
+The supplied local Surefire summary confirms 128 tests executed, 0 failures,
+0 errors, 0 skipped. The executable application was run in the authenticated
+performance experiment.
+
+| New test class | Passed |
+| --- | ---: |
+| ChatMetricsTest | 6/6 |
+| ChatMetricsFilterTest | 3/3 |
+| ObservabilityIntegrationTest | 2/2 |
+| **Additional tests** | **11/11** |
+| **Full suite** | **128/128** |
+
+Coverage includes fixed metric vocabulary, coherent snapshots, bounded
+rejection classification, histogram boundaries, successful route/attempt
+metadata, concurrent updates, filter scope and exceptional completion,
+administrator-only metrics access, quota/budget/cache/authentication
+classification and sensitive-data exclusion. Both HTTP workloads returned
+120/120 successful responses. The script verified actual request-thread type,
+ledger/metrics agreement, request-ID correlation and sensitive-log checks.
+Independent PostgreSQL queries confirmed 136 settled rows per measured
+organization (272 overall including warm-up), zero charge for each probe
+organization, and no RESERVED rows for the four Day 13 organizations.
+
 ### Manual Billing Verification (December 16, 2026)
 
 | Organization | Successful requests | Input tokens | Output tokens | Simulated cost (USD) |
@@ -990,6 +1096,7 @@ Use the actual local administrator key path if different. The script creates fre
 - Production TLS, granular authentication policy, and full HTTP body size limits are pending.
 - Key revocation prevents subsequent authentication but does not cancel already authenticated requests.
 - Simulation configuration requires a restart, and status checks do not verify dependency health.
+- Operational metrics are process-local, volatile, chat-only, and not durable accounting. Successful-response route/attempt counters omit failed provider attempts. No external metrics collector, distributed aggregation or comprehensive tracing. The single-run local benchmark is not a production capacity claim.
 - Comprehensive security review and production deployment configuration are pending.
 
 ## Documentation
@@ -1005,7 +1112,9 @@ Use the actual local administrator key path if different. The script creates fre
 - [ADR-007: Redis Distributed Rate Limiting](docs/decisions/ADR-007-distributed-rate-limiting.md)
 - [ADR-008: Tenant-Isolated Exact-Match Response Caching](docs/decisions/ADR-008-exact-match-response-caching.md)
 - [ADR-009: Simulation-Only Provider Resilience](docs/decisions/ADR-009-provider-resilience.md)
+- [ADR-010: Bounded Operational Metrics](docs/decisions/ADR-010-operational-metrics.md)
 - [Experiment 001: Provider Latency Simulation](docs/benchmarks/001-provider-latency-simulation.md)
+- [Experiment 002: Concurrency and Observability](docs/benchmarks/002-concurrency-and-observability.md)
 
 Architecture decisions, technical experiments, and benchmark results are maintained in `docs/`.
 
@@ -1014,7 +1123,7 @@ Architecture decisions, technical experiments, and benchmark results are maintai
 Currently under active development.
 
 The application foundation, provider simulation, structured error handling,
-PostgreSQL infrastructure, multi-tenant API key authentication, simulated token accounting, persistent billing, concurrency-safe budget enforcement, Redis-backed rate limiting, opt-in exact-match response caching, and opt-in simulated provider resilience are implemented and locally exercised.
-The next milestone is observability and reproducible performance/load testing.
+PostgreSQL infrastructure, multi-tenant API key authentication, simulated token accounting, persistent billing, concurrency-safe budget enforcement, Redis-backed rate limiting, opt-in exact-match response caching, opt-in simulated provider resilience, and bounded chat observability are implemented and locally exercised.
+The next milestone is release hardening: formatting, diagnostics, CI, packaging, security/correctness review and a reproducible demonstration.
 
 GuardRail is currently intended for local development and testing, not production use.
