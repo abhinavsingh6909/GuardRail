@@ -8,7 +8,9 @@ import io.github.abhinavsingh6909.guardrail.security.ApiKeyGenerator;
 import io.github.abhinavsingh6909.guardrail.tenant.TenantDtos.KeyIssued;
 import io.github.abhinavsingh6909.guardrail.tenant.TenantDtos.OnboardRequest;
 import io.github.abhinavsingh6909.guardrail.tenant.TenantService;
+import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,6 +22,11 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.json.JsonMapper;
@@ -61,6 +68,87 @@ class TenantSecurityTest {
     private KeyIssued readKey(MvcResult result) throws Exception {
 
         return jsonMapper.readValue(result.getResponse().getContentAsString(), KeyIssued.class);
+    }
+
+    @Test
+    void tenantCredentialsMustBeExplicitHeaders() throws Exception {
+        KeyIssued tenant = createTenant("Header Only Tenant");
+
+        mockMvc.perform(
+                        post("/api/v1/chat")
+                                .cookie(new Cookie("X-API-Key", tenant.apiKey()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(CHAT_BODY))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(
+                        post("/api/v1/chat")
+                                .param("X-API-Key", tenant.apiKey())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(CHAT_BODY))
+                .andExpect(status().isUnauthorized());
+
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/chat")
+                                        .header("X-API-Key", tenant.apiKey())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(CHAT_BODY))
+                        .andExpect(status().isOk())
+                        .andReturn();
+
+        assertThat(result.getRequest().getSession(false)).isNull();
+        assertThat(result.getResponse().getCookie("JSESSIONID")).isNull();
+    }
+
+    @Test
+    void administratorCredentialsMustBeExplicitHeaders() throws Exception {
+        mockMvc.perform(
+                        post("/api/v1/admin/organizations")
+                                .cookie(new Cookie("X-Admin-Key", ADMIN_KEY))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(ORGANIZATION_BODY))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(
+                        post("/api/v1/admin/organizations")
+                                .param("X-Admin-Key", ADMIN_KEY)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(ORGANIZATION_BODY))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void sessionMustNotGrantAdministratorAccess() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+
+        SecurityContextImpl context =
+                new SecurityContextImpl(
+                        UsernamePasswordAuthenticationToken.authenticated(
+                                "guardrail-admin",
+                                null,
+                                List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+
+        session.setAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
+
+        mockMvc.perform(
+                        post("/api/v1/admin/organizations")
+                                .session(session)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(ORGANIZATION_BODY))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void untrustedOriginMustNotReceiveCorsPermission() throws Exception {
+        mockMvc.perform(
+                        options("/api/v1/chat")
+                                .header("Origin", "https://untrusted.example")
+                                .header("Access-Control-Request-Method", "POST")
+                                .header("Access-Control-Request-Headers", "X-API-Key"))
+                .andExpect(status().is4xxClientError())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
     }
 
     @Test

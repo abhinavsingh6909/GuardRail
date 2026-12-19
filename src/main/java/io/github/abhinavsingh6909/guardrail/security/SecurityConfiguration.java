@@ -34,6 +34,9 @@ public class SecurityConfiguration {
         ApiKeyAuthenticationFilter authenticationFilter =
                 new ApiKeyAuthenticationFilter(tenantService, errorWriter, adminKey, rateLimiter);
 
+        // Non-browser API: authentication requires explicit credential headers.
+        // Cookies, sessions, form login and HTTP Basic are not authentication mechanisms.
+        // Reassess CSRF protection before introducing browser-based authentication.
         http.csrf(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)

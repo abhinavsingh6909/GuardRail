@@ -17,3 +17,26 @@ alerts and inspect them before release.
 
 Keep admin keys out of version control. Real provider integrations, TLS,
 distributed tracing and durable recovery/reconciliation remain future work.
+
+## CSRF threat model
+
+GuardRail currently targets non-browser API clients. Authentication
+requires an explicit X-API-Key or X-Admin-Key header on each request.
+Cookie-based authentication, session authentication, HTTP Basic and
+form login are not supported.
+
+Spring CSRF token enforcement is intentionally disabled for this
+authentication model. CodeQL alert #1 identifies this configuration.
+
+TenantSecurityTest verifies that:
+
+- Tenant and administrator credentials in cookies or request parameters
+  cannot authenticate requests.
+- An existing HTTP session cannot grant administrator access.
+- Successful tenant authentication does not create a session.
+- Untrusted cross-origin preflight requests do not receive CORS permission.
+
+This decision is specific to the current non-browser API architecture.
+Reassess CSRF protection before adding browser-based authentication,
+automatically attached credentials, or a browser dashboard.
+
