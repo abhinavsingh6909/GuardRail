@@ -70,24 +70,24 @@ public class GatewayService {
                     tokenEstimator.estimate(cached)).costUsd();
                 // No provider invocation, reservation or billing row on a cache hit.
                 return new ChatResponse(provider.name(), cached,
-                    new ChatUsage(0, 0, ZERO_COST, true), Status.HIT, savings);
+                    new ChatUsage(0, 0, ZERO_COST, true), Status.HIT, savings, 0, "NOT_ATTEMPTED");
             }
         }
 
         budgetService.reserve(requestId, principal, maximum.costUsd());
         String response;
         ChatUsage usage;
-        String providerName;
+        LlmProvider.ProviderResult result;
         try {
-            response = provider.generate(request.prompt());
+            result = provider.generateResult(request.prompt());
+            response = result.response();
             int outputBytes = response.getBytes(StandardCharsets.UTF_8).length;
             if (outputBytes > maxOutputBytes) {
                 throw new BudgetService.InvalidReservationException();
             }
             int outputTokens = tokenEstimator.estimateBytes(outputBytes);
             Charge charge = pricingEngine.calculate(inputTokens, outputTokens);
-            providerName = provider.name();
-            budgetService.settle(requestId, principal, providerName,
+            budgetService.settle(requestId, principal, result.provider(),
                 inputTokens, outputTokens, charge);
             usage = new ChatUsage(inputTokens, outputTokens, charge.costUsd(), true);
         } catch (RuntimeException failure) {
@@ -99,7 +99,8 @@ public class GatewayService {
         if (cacheStatus == Status.MISS) {
             cache.store(key.orElseThrow(), response, maxOutputBytes);
         }
-        return new ChatResponse(providerName, response, usage, cacheStatus, ZERO_COST);
+        return new ChatResponse(result.provider(), response, usage, cacheStatus, ZERO_COST,
+            result.providerAttempts(), result.primaryOutcome());
     }
 
     private void releaseAfterFailure(UUID requestId, TenantPrincipal principal) {

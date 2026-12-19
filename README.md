@@ -74,22 +74,30 @@ between client applications and LLM providers.
 - Artificial provider latency injection
 - Typed provider exceptions and cooperative thread interruption handling
 
+### Provider Resilience
+
+- Opt-in routing between two independently configured simulated provider slots.
+- Explicit non-chargeable simulated failures can fall back at most once; no automatic retries after timeouts, interruptions, saturation or unexpected failures.
+- Independent process-local circuit breakers with CLOSED, OPEN and single-probe HALF_OPEN states.
+- Bounded provider worker pool and queue, per-attempt timeout and cooperative cancellation.
+- Actual winning provider identity follows the response into the ledger; one reservation per request, no settled charge for failed simulated requests.
+- Routed requests deliberately bypass caching; direct provider caching remains unchanged.
+
 ### Database and Testing
 
 - PostgreSQL persistence using Spring JDBC and HikariCP
 - Docker Compose database environment and Flyway migrations
 - Organization and API key schema with database constraints and indexes
 - Isolated PostgreSQL and Redis integration testing using Testcontainers
-- 98 passing automated tests covering API behavior, security, provider failures, database integrity, billing, budget enforcement, rate limiting, and caching
+- 117 passing automated tests (98 previously verified plus 19 Day 12 tests); latest local Maven build and provider-resilience experiment succeeded.
 
 ## Planned Features
 
 - Semantic caching (experimental)
-- Multi-provider routing and fault tolerance
+- Real-provider adapters and charge-aware routing/reconciliation
 - Application metrics and observability
 - Performance benchmarking
 - Continuous integration and application container packaging
-- Real LLM provider integration
 
 ## Technology Stack
 
@@ -281,11 +289,13 @@ Expected response (HTTP 200):
     "estimated": true
   },
   "cacheStatus": "BYPASS",
-  "estimatedSavingsUsd": 0.000000000000
+  "estimatedSavingsUsd": 0.000000000000,
+  "providerAttempts": 1,
+  "primaryOutcome": "SUCCESS"
 }
 ```
 
-The simulated provider does not perform real AI inference or incur external API charges. The example uses the default disabled cache. On a cache hit, provider usage is zero and estimatedSavingsUsd describes the avoided simulated charge.
+The simulated provider does not perform real AI inference or incur external API charges. The example uses the default disabled cache and direct provider path. On a cache hit, provider usage and providerAttempts are zero, primaryOutcome is NOT_ATTEMPTED, and estimatedSavingsUsd describes the avoided simulated charge. On a routed success, provider identifies the winning slot and providerAttempts is the number of attempted slots (one or two); primaryOutcome identifies the initial routing decision.
 
 ### Monthly Usage
 
@@ -312,7 +322,7 @@ using the default simulation prices (December 2026 example):
 }
 ```
 
-The usage endpoint reports settled provider calls, not total successful HTTP chat responses; cache hits do not produce ledger rows. Usage covers the current UTC calendar month and all API keys belonging to the
+The usage endpoint reports settled provider calls, not total successful HTTP chat responses or failed provider attempts; cache hits do not produce ledger rows. Usage covers the current UTC calendar month and all API keys belonging to the
 authenticated organization. A client-supplied organization ID cannot override
 that identity. An organization with no ledger entries in the current month
 receives zero settled usage; pending reservations still reduce its available budget. Zero decimal amounts may serialize as `0E-12`. Remaining budget is clamped at zero. The endpoint reads totals in one SQL statement so they share a consistent committed snapshot.
@@ -409,6 +419,9 @@ Supported application error codes:
 | 503 | PROVIDER_UNAVAILABLE | Upstream provider unavailable |
 | 503 | PROVIDER_RATE_LIMITED | Upstream provider rate limited |
 | 503 | PROVIDER_INTERRUPTED | Provider processing interrupted |
+| 504 | PROVIDER_TIMEOUT | Routed provider attempt exceeded its wait deadline |
+| 503 | PROVIDER_CIRCUIT_OPEN | No eligible attempt on the selected circuit |
+| 503 | PROVIDER_CAPACITY_EXHAUSTED | Local provider worker pool and queue saturated |
 
 ### Request Correlation
 
@@ -477,7 +490,7 @@ changes do not reinterpret historical charges.
 
 ## Concurrency-Safe Budget Enforcement
 
-Each request requiring provider generation reserves its maximum estimated cost before that call. An admitted cache hit needs no reservation or billing row.
+Each request requiring provider generation reserves its maximum estimated cost before any attempt. The routed output bound is the maximum of both simulated slots, and they share the same price schedule. An admitted cache hit needs no reservation or billing row.
 The current simulated provider can determine its output byte bound from its
 fixed response prefix and prompt. The gateway rejects an output exceeding
 that bound, even when the configured price is zero.
@@ -493,7 +506,7 @@ available = monthly budget - settled monthly cost - pending reservations
 3. If the optional cache returns a valid hit, return the stored response with zero provider usage; otherwise continue to the budget transaction.
 4. In a `READ_COMMITTED` transaction, lock the organization row with `SELECT ... FOR UPDATE`, obtain the current UTC accounting month from the database clock, and check settled and reserved totals in a subsequent statement.
 5. Reject an unaffordable request with HTTP 429 `BUDGET_EXCEEDED`, or insert a `RESERVED` record and commit.
-6. Call the provider outside financial transactions. Estimate actual output tokens and calculate the actual cost.
+6. Call the provider (or opt-in simulated router) outside financial transactions. Estimate actual output tokens and calculate the actual cost using the successful result and winning provider identity.
 7. In a second transaction, acquire the same organization lock, verify reservation ownership and state, ensure actual cost does not exceed the reservation, and atomically mark it `SETTLED` and insert the billing row.
 8. After settlement commits, best-effort populate an eligible cache miss and return the response and usage. Unused reserved funds become available again.
 
@@ -649,8 +662,46 @@ curl -i -X POST http://localhost:8080/api/v1/chat \
   -w '\nTotal time: %{time_total}s\n'
 ```
 
-Upstream failures return structured HTTP 503 responses with request correlation identifiers.
-Automatic retries, upstream timeouts, circuit breakers, and provider failover are not yet implemented.
+In the default direct provider mode, upstream failures return structured HTTP 503 responses with request correlation identifiers. Enable the resilience router explicitly to exercise bounded attempts, timeouts and failover.
+
+## Provider Resilience (Opt-In)
+
+Set `GUARDRAIL_RESILIENCE_ENABLED=true` (or `--guardrail.resilience.enabled=true`) to enable the router. The primary retains the existing provider mode and artificial delay configuration; the fallback has independent mode and delay settings. Both are deterministic simulated providers, not real API adapters. No new dependency or database migration is required.
+
+| Configuration property | Default | Meaning |
+| --- | --- | --- |
+| guardrail.resilience.enabled | false | Enable router |
+| guardrail.resilience.fallback-mode | SUCCESS | Fallback simulation mode |
+| guardrail.resilience.fallback-delay-ms | 0 | Fallback artificial delay (0–10000 ms) |
+| guardrail.resilience.attempt-timeout-ms | 1000 | Wait per attempt including queue time (1–10000 ms) |
+| guardrail.resilience.failure-threshold | 3 | Consecutive observed failures before opening (1–100) |
+| guardrail.resilience.cooldown-ms | 30000 | Open circuit cooldown (1–300000 ms) |
+| guardrail.resilience.workers | 8 | Worker and queue capacity each (1–64) |
+
+### Routing and bounded failure handling
+
+After authentication and organization quota admission, the gateway reserves the maximum simulated cost across both provider slots. The router executes the primary when its circuit permits. It may attempt the fallback once only when the primary returns an explicit non-chargeable simulated UNAVAILABLE/RATE_LIMITED response or its circuit is open. It does not retry the primary. Each successful response carries its actual provider identity (`simulated` or `simulated-fallback`), attempt count and primary outcome.
+
+A timeout returns HTTP 504 PROVIDER_TIMEOUT, cancels the local task cooperatively and does not invoke the fallback for that request. Similarly, interruption, saturation and unexpected errors do not trigger failover. Subsequent requests can use the fallback when the primary circuit is open. The local executor has a fixed worker count and equally bounded queue; attempt waits include queue time. Two eligible attempts can take up to twice the configured wait, plus application and database overhead. This is not an end-to-end HTTP deadline.
+
+Each slot owns a process-local circuit breaker: CLOSED permits attempts; enough consecutive observed failures transition it to OPEN; after cooldown, HALF_OPEN allows one probe. A successful probe closes it; failure or an inconclusive probe reopens it. Stale completions cannot overwrite a newer state. Explicit rejections and timeouts count as failures; successful completions reset the failure count; neutral outcomes do not count as failures. There is no lock held during provider execution.
+
+### Accounting and cache compatibility
+
+The gateway reserves once, settles once with the successful winning provider, or attempts to release the pending reservation on failure. Failed simulated provider attempts do not create settled billing rows. This relies on simulation-only, known non-chargeable rejection semantics and shared pricing. Real providers may charge even when the gateway times out; do not reuse this policy without idempotency, per-provider pricing and reconciliation.
+
+Routed requests bypass the response cache because the final provider identity is not known before routing. Direct Day 11 caching remains unchanged. Successful chat responses include `providerAttempts` and `primaryOutcome`:
+
+| Response route | providerAttempts | primaryOutcome |
+| --- | ---: | --- |
+| Direct or healthy primary | 1 | SUCCESS |
+| Fallback after explicit primary rejection | 2 | UNAVAILABLE or RATE_LIMITED |
+| Fallback after circuit skip | 1 | CIRCUIT_OPEN |
+| Direct cache hit | 0 | NOT_ATTEMPTED |
+
+Circuit state and executor capacity are local to each application process and shared across its tenants. They reset on restart; no distributed circuit state, real provider integration, automatic retries, or client-facing retry idempotency is implemented.
+
+The [resilience demonstration script](scripts/day12-demo.py) runs three application configurations sequentially, checks authenticated HTTP responses, accounting and reservation totals, and stops its own Java processes. See the verification section for reproduction.
 
 ## Database Architecture
 
@@ -696,6 +747,13 @@ Revoked API keys remain referenced by their historical billing and reservation e
 | GUARDRAIL_AUTH_RPM | `600` |
 | GUARDRAIL_CACHE_ENABLED | `false` |
 | GUARDRAIL_CACHE_TTL_SECONDS | `300` (1–3600 seconds) |
+| GUARDRAIL_RESILIENCE_ENABLED | `false` |
+| GUARDRAIL_FALLBACK_MODE | `SUCCESS` |
+| GUARDRAIL_FALLBACK_DELAY_MS | `0` |
+| GUARDRAIL_PROVIDER_TIMEOUT_MS | `1000` |
+| GUARDRAIL_PROVIDER_FAILURE_THRESHOLD | `3` |
+| GUARDRAIL_PROVIDER_COOLDOWN_MS | `30000` |
+| GUARDRAIL_PROVIDER_WORKERS | `8` |
 
 The default database password is for local development only.
 
@@ -718,7 +776,7 @@ mvn test
 mvn clean verify
 ```
 
-### Latest Verification Results
+### Day 11 Verification Results (December 18, 2026)
 
 | Test Class | Passed |
 | --- | ---: |
@@ -757,7 +815,29 @@ mvn clean verify
 | Settlement rollback and month consistency | Passed |
 | Previous development billing records | Preserved |
 
-Last verified: December 18, 2026. `mvn clean verify`: 21.592 s. This is an observed local build duration, not a performance benchmark.
+Day 11 local build duration: 21.592 s. This is not a performance benchmark.
+
+### Day 12 Verification Results (December 19, 2026)
+
+Local `mvn clean verify` completed with BUILD SUCCESS and an executable JAR, total build duration 31.311 s. Aggregating all Surefire XML reports confirmed 117 executed tests, zero failures, zero errors and zero skipped. Day 12 added 19 tests to the previously verified 98.
+
+| New test class | Test count |
+| --- | ---: |
+| CircuitBreakerTest | 4 |
+| ResilientLlmProviderTest | 12 |
+| ProviderFailoverIntegrationTest | 1 |
+| ProviderTimeoutIntegrationTest | 1 |
+| ProviderTotalFailureIntegrationTest | 1 |
+| **New total** | **19** |
+| **Verified full-suite total** | **117/117** |
+
+Reproduce the executed total from the existing build reports:
+
+```bash
+python3 -c 'import glob,xml.etree.ElementTree as E; r=[E.parse(p).getroot() for p in glob.glob("target/surefire-reports/TEST-*.xml")]; print({k:sum(int(x.get(k,0)) for x in r) for k in ("tests","failures","errors","skipped")})'
+```
+
+Observed report summary: 117 tests, 0 failures, 0 errors, 0 skipped. Tests exercise circuit transitions and stale completions, recovery, routing and non-retry policy, bounded capacity and interruption, and authenticated accounting across fallback, timeout, and total failure.
 
 The test suite covers status and chat endpoints, invalid prompts, malformed JSON, request correlation, sensitive-data leakage regressions, simulated provider failures, configuration validation, thread interruption, Flyway migrations, database integrity constraints, authentication, authorization, tenant isolation, and API key lifecycle operations. Day 8 additionally verifies UTF-8 token
 estimation, exact and very small decimal costs, invalid prices, large token
@@ -865,6 +945,32 @@ a third tenant's first request is a MISS.
 This is a small local simulation with artificially induced provider latency;
 it is not a production performance benchmark or a prediction of paid savings.
 
+### Manual Provider Resilience Verification (December 19, 2026)
+
+Apple Silicon MacBook, Java 25 project, local PostgreSQL/Redis Docker Compose. The demo starts three configurations sequentially on port 8080, creates fresh tenants, checks authenticated HTTP responses and validates usage; independent SQL queries confirmed the ledger and reservation results.
+
+| Scenario | Successful HTTP responses | Settled | Released | Pending | Simulated cost (USD) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Primary unavailable, fallback healthy (5 requests) | 5 | 5 | 0 | 0 | 0.000090 |
+| Primary timeout, subsequent fallback (2 requests) | 1 | 1 | 1 | 0 | 0.000018 |
+| Both unavailable (2 requests) | 0 | 0 | 2 | 0 | 0 |
+| **Total** | **6** | **6** | **3** | **0** | **0.000108** |
+
+Primary-outage experiment: the primary had a configured 250 ms artificial delay, a two-failure circuit threshold and 60-second cooldown. The first two calls attempted the primary and fell back; the last three skipped the open circuit. All five returned HTTP 200. Median HTTP latency was 285.41 ms when the primary was attempted (n=2) and 12.14 ms when skipped (n=3), a 95.7% reduction for this tiny local simulated workload.
+
+Timeout experiment: primary delay 3000 ms, attempt wait 250 ms, threshold one. First request returned HTTP 504 in 290.38 ms with zero settled charges. Next request returned HTTP 200 via fallback and settled once. Both-unavailable experiment: two HTTP 503 responses, no settled charges. All six ledger rows across the experiment belonged to `simulated-fallback`; no outstanding reservations remained.
+
+Reproduce from the repository root with Docker running and port 8080 free:
+
+```bash
+docker compose up -d --wait
+mvn clean verify
+export GUARDRAIL_ADMIN_KEY="$(cat "$HOME/.guardrail/admin-key")"
+python3 -u scripts/day12-demo.py
+```
+
+Use the actual local administrator key path if different. The script creates fresh local development organizations and starts/stops only its own Java child processes. No paid API calls. This run is a correctness experiment with intentionally injected delays, not a production benchmark or availability guarantee.
+
 ## Current Limitations
 
 - Budget enforcement currently applies only to bounded simulated provider calls through the cooperating application services. Real-provider token caps, charge reconciliation, and recovery require additional work.
@@ -873,7 +979,8 @@ it is not a production performance benchmark or a prediction of paid savings.
 - Token counts and prices are simulated, not actual model tokenization or real provider charges.
 - The ledger records successful simulated provider usage; real-provider reconciliation and client retry idempotency are pending.
 - Usage is aggregated on demand for the current UTC month; historical usage queries are not exposed through the API.
-- Real LLM integration, semantic caching, and automatic provider failover are pending.
+- Real LLM integration, per-provider pricing, charge reconciliation and semantic caching are pending. Provider routing/failover is opt-in and simulation-only.
+- Circuit state and bounded worker capacity are per application instance and shared across tenants; no distributed circuits, automatic retries or true upstream cancellation guarantee. Routed traffic deliberately bypasses caching.
 - Exact-match caching is opt-in and organization-wide, with no concurrent miss deduplication, persistent savings aggregate or production data-retention controls.
 - Fixed windows allow boundary bursts. Redis quotas are volatile, uniform across organizations, and dependent on one local Redis service; no high availability.
 - Socket-peer authentication throttling can affect multiple clients behind a shared proxy and does not stop attacks from many IPs.
@@ -897,6 +1004,7 @@ it is not a production performance benchmark or a prediction of paid savings.
 - [ADR-006: Concurrency-Safe Budget Enforcement](docs/decisions/ADR-006-budget-enforcement.md)
 - [ADR-007: Redis Distributed Rate Limiting](docs/decisions/ADR-007-distributed-rate-limiting.md)
 - [ADR-008: Tenant-Isolated Exact-Match Response Caching](docs/decisions/ADR-008-exact-match-response-caching.md)
+- [ADR-009: Simulation-Only Provider Resilience](docs/decisions/ADR-009-provider-resilience.md)
 - [Experiment 001: Provider Latency Simulation](docs/benchmarks/001-provider-latency-simulation.md)
 
 Architecture decisions, technical experiments, and benchmark results are maintained in `docs/`.
@@ -906,7 +1014,7 @@ Architecture decisions, technical experiments, and benchmark results are maintai
 Currently under active development.
 
 The application foundation, provider simulation, structured error handling,
-PostgreSQL infrastructure, multi-tenant API key authentication, simulated token accounting, persistent billing, concurrency-safe budget enforcement, Redis-backed rate limiting, and opt-in exact-match response caching are implemented and tested.
-The next milestone is provider resilience: routing, timeouts, circuit breaking, and safe failover.
+PostgreSQL infrastructure, multi-tenant API key authentication, simulated token accounting, persistent billing, concurrency-safe budget enforcement, Redis-backed rate limiting, opt-in exact-match response caching, and opt-in simulated provider resilience are implemented and locally exercised.
+The next milestone is observability and reproducible performance/load testing.
 
 GuardRail is currently intended for local development and testing, not production use.

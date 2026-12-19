@@ -10,5 +10,7 @@ public record ChatResponse(
     String response,
     ChatUsage usage,
     Status cacheStatus,
-    BigDecimal estimatedSavingsUsd
+    BigDecimal estimatedSavingsUsd,
+    int providerAttempts,
+    String primaryOutcome
 ) { }

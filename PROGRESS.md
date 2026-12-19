@@ -3,13 +3,13 @@
 ## Current Status
 
 - Start date: 2026-12-09
-- Current development day: 11
-- Current phase: Exact-match response caching
+- Current development day: 12
+- Current phase: Provider resilience
 - Development strategy: Accelerated implementation
 - Target completion date: 2026-12-23
 - Application status: Verified locally
-- Automated tests: 98 passing
-- Previous committed checkpoint: `ff46160` (Day 10)
+- Automated tests: 117 passing (98 previously verified; 19 added; zero failures/errors/skipped)
+- Previous committed checkpoint: `f07f9d8` (Day 11)
 
 ## Development Environment
 
@@ -39,15 +39,17 @@
 - [x] Concurrency-safe budget reservations and settlement
 - [x] Redis distributed request/token quotas and authentication throttling
 - [x] Tenant-isolated exact-match response caching
+- [x] Opt-in simulated provider resilience and local verification
 
-## Current Tasks - Day 11
+## Current Tasks - Day 12
 
-- [x] Opt-in Redis exact-match cache and versioned tenant/provider key
-- [x] Cache expiry, status and estimated savings fields
-- [x] Quota-before-cache and charge-only-on-provider-path behavior
-- [x] Verify 98 automated tests and cache cost experiment
-- [x] Verify TTL, tenant separation and ledger totals
-- [ ] Commit and review Day 11 source on GitHub
+- [x] Opt-in primary/fallback simulator routing and bounded timeout
+- [x] Independent provider circuits, single recovery probes and bounded executor
+- [x] Conservative non-retry policy, one reservation and actual winning-provider ledger identity
+- [x] Successful Maven build and authenticated three-scenario resilience experiment
+- [x] Verify PostgreSQL settled and released reservation totals
+- [x] Confirm full Surefire report count (117 tests, zero failures/errors/skipped)
+- [ ] Commit and review Day 12 source on GitHub
 
 ## Implemented Features
 
@@ -109,11 +111,21 @@
 - Populate cache only after successful settlement; best-effort cache failures.
 - Per-response cache status and estimated savings; no persistent cache metrics.
 
+### Provider resilience
+
+- Opt-in primary/fallback simulated provider router, independently configured slots.
+- Per-slot CLOSED/OPEN/HALF_OPEN process-local circuits, generation-aware stale-completion protection and single recovery probes.
+- Bounded worker pool and queue; per-attempt wait deadline, cooperative cancellation and capacity rejection.
+- Explicit simulated non-chargeable rejection or primary circuit skip can use fallback at most once.
+- No automatic retry on timeout, interruption, unexpected failure or saturation.
+- One budget reservation across routes; winning provider identity travels with result; failed simulated requests release pending reservations.
+- Routed requests bypass caching; direct Day 11 cache behavior remains unchanged.
+
 ### Testing
 
 - JUnit, MockMvc, AssertJ, Mockito, OutputCaptureExtension, and Testcontainers.
 - Real PostgreSQL and Redis test containers separated from development data.
-- 98 passing tests across fifteen test classes.
+- 117 passing tests across twenty test classes (98 verified on Day 11; 19 added on Day 12). Latest Maven build and Surefire report verification succeeded.
 
 ## Architecture Decisions
 
@@ -146,6 +158,8 @@
 - Use one atomic Redis quota key per organization, preserve first-admission TTL, count maximum estimated tokens, and never refund admitted quota.
 - Fail closed during Redis quota errors and throttle credential-bearing requests using socket peer addresses.
 - Use exact-match opt-in caching after quotas and before budget reservation; store only after settlement, with non-sliding TTL.
+- Opt-in simulation-only routing, distinct local circuits and bounded executor; fall back only on definite non-chargeable simulated rejection or open primary circuit.
+- Preserve one request reservation with winning provider identity and bypass the cache for routed requests.
 
 ## Known Limitations
 
@@ -155,7 +169,7 @@
 - No client-facing HTTP retry idempotency or real-provider charge reconciliation.
 - Ledger rows may remain committed even if response delivery fails.
 - Exact-match cache is opt-in; no semantic caching, concurrent miss deduplication, persistent hit aggregation, or production response retention/security controls. Fixed-window quota counters reset on Redis restart; no Redis high availability or per-tenant policy configuration.
-- No automatic retries, upstream timeouts, circuit breakers, or provider failover.
+- No automatic retries or real-provider adapters; opt-in simulated timeout/failover and circuit breakers are local per process. No distributed circuit state or guaranteed real-upstream cancellation. Routed traffic bypasses caching.
 - Single administrator credential; no granular key permissions or administrator-assisted last-key recovery.
 - Authentication throttling is source-IP based; shared proxies and distributed attacks remain limitations. Complete HTTP body-size enforcement is pending.
 - Production TLS and comprehensive security review pending.
@@ -166,12 +180,12 @@
 
 ## Next Development Session
 
-Day 12 - Provider Resilience.
+Day 13 - Observability and Performance.
 
-- Introduce provider routing and bounded timeouts.
-- Design circuit breaking and safe failure/failover behavior.
-- Protect budget settlement from duplicate attempts and ambiguous provider outcomes.
-- Test authenticated failure paths; continue financial and security review before release.
+- Add low-cardinality operational metrics for request latency, status, cache, routing and quota decisions.
+- Run reproducible local load tests and record throughput/latency/financial correctness.
+- Assess bounded concurrency and virtual-thread trade-offs where applicable.
+- Verify request context and sensitive logging; defer release formatting and hardening to Day 14.
 
 ## Development Log
 
@@ -366,5 +380,33 @@ screenshots; individual warnings not yet inspected. Netty macOS DNS fallback
 warning persists. Code formatting and diagnostics remain release-hardening
 tasks, not evidence of a failed build.
 
-Day 11 implementation verified locally; documentation prepared. Git commit
-and committed-source review pending.
+Day 11 committed checkpoint: `f07f9d8`, verified before Day 12.
+
+### Day 12 - 2026-12-19
+
+Implemented opt-in simulation-only provider resilience: primary and fallback slots,
+per-slot process-local circuit breakers, single recovery probes, bounded executor/queue
+and per-attempt timeout with cooperative cancellation. Actual winner ID is carried
+with the response; one budget reservation covers both routes. No retry after timeout,
+interruption, unexpected error or saturation. No new dependencies or migrations.
+
+- 19 new tests: CircuitBreakerTest (4), ResilientLlmProviderTest (12), three authenticated integration tests (1 each); 117 tests total.
+- Local Maven clean verify: BUILD SUCCESS, executable JAR packaged; 31.311 s. Aggregated Surefire XML: 117 tests, zero failures, zero errors, zero skipped.
+- Primary unavailable with 250 ms delay, fallback healthy, two-failure threshold: HTTP 200 for all five requests, two primary rejections and three circuit skips.
+- Median attempted-primary latency 285.41 ms (n=2); median circuit-skip latency 12.14 ms (n=3), approximately 95.7% lower in this small local simulation.
+- Timeout: 3000 ms simulated primary delay, 250 ms attempt timeout, threshold one; first HTTP 504 in 290.38 ms, no settlement or same-request fallback. Subsequent request HTTP 200 through fallback.
+- Total outage: two HTTP 503 results, first both slots unavailable and second both circuits open, no settlement.
+- Independent PostgreSQL verification:
+
+| Scenario | Settled | Released | Pending | Simulated cost (USD) |
+| --- | ---: | ---: | ---: | ---: |
+| Failover | 5 | 0 | 0 | 0.000090000000 |
+| Timeout | 1 | 1 | 0 | 0.000018000000 |
+| Total failure | 0 | 2 | 0 | 0 |
+| Total | 6 | 3 | 0 | 0.000108000000 |
+
+All settled ledger rows named simulated-fallback. No paid API calls, no pending
+reservations. The script output ended PROVIDER RESILIENCE EXPERIMENT PASSED.
+This was a correctness experiment using artificial latency, not production performance.
+The supplied VS Code screenshots show zero errors, eleven warnings and one information
+diagnostic; release cleanup remains pending. Git commit and committed-source review pending.

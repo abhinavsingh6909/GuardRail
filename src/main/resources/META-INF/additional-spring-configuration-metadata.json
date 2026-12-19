@@ -58,6 +58,48 @@
       "type": "java.lang.Integer",
       "description": "Response cache TTL in seconds (1 to 3600).",
       "defaultValue": 300
+    },
+    {
+      "name": "guardrail.resilience.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Opt in to simulation-only resilient provider routing.",
+      "defaultValue": false
+    },
+    {
+      "name": "guardrail.resilience.fallback-mode",
+      "type": "io.github.abhinavsingh6909.guardrail.provider.SimulationMode",
+      "description": "Fallback simulated provider behavior.",
+      "defaultValue": "SUCCESS"
+    },
+    {
+      "name": "guardrail.resilience.fallback-delay-ms",
+      "type": "java.lang.Long",
+      "description": "Fallback artificial delay, 0–10000 ms.",
+      "defaultValue": 0
+    },
+    {
+      "name": "guardrail.resilience.attempt-timeout-ms",
+      "type": "java.lang.Long",
+      "description": "Maximum wait per attempt including queue wait (1–10000 ms).",
+      "defaultValue": 1000
+    },
+    {
+      "name": "guardrail.resilience.failure-threshold",
+      "type": "java.lang.Integer",
+      "description": "Consecutive observed provider failures before opening a circuit (1–100).",
+      "defaultValue": 3
+    },
+    {
+      "name": "guardrail.resilience.cooldown-ms",
+      "type": "java.lang.Long",
+      "description": "Open circuit cooldown in milliseconds (1–300000).",
+      "defaultValue": 30000
+    },
+    {
+      "name": "guardrail.resilience.workers",
+      "type": "java.lang.Integer",
+      "description": "Maximum concurrent provider workers and maximum queued attempts (each 1–64).",
+      "defaultValue": 8
     }
   ]
 }

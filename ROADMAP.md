@@ -119,13 +119,16 @@ Verified locally: 98/98 tests passing on Java 25, December 18, 2026. Ten identic
 
 Day 12
 
-- [ ] Multi-provider routing
-- [ ] Provider-specific adapters
-- [ ] Timeout enforcement
-- [ ] Circuit breakers
-- [ ] Controlled retry policies
-- [ ] Automatic provider failover
-- [ ] Failure recovery tests across the authenticated application
+- [x] Primary/fallback routing across two simulated provider slots
+- [x] Bounded provider attempt timeouts and cooperative cancellation
+- [x] Process-local circuit breakers and single recovery probes
+- [x] Explicit conservative failover policy; no automatic retries after ambiguous outcomes
+- [x] Bounded executor capacity and queue
+- [x] Authenticated failure handling and ledger/reservation verification
+- [x] Reproducible local provider resilience experiment
+- [ ] Real-provider adapters, pricing and reconciliation (deferred)
+
+Verified locally December 19, 2026: Maven BUILD SUCCESS, 117/117 tests passed (19 additional tests, zero failures/errors/skipped). Five requests succeeded through fallback despite primary outage; two attempted-primary median 285.41 ms vs. three circuit-skip median 12.14 ms. Timeout returned 504 without retry, next request succeeded through fallback; both unavailable returned two 503 responses. Six settled charges, three released reservations and zero outstanding reservations. Simulation only.
 
 ## Phase 9 - Observability and Performance
 

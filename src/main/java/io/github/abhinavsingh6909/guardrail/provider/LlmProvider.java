@@ -12,4 +12,11 @@ public interface LlmProvider {
     String generate(String prompt);
 
     String name();
+
+    // Carry the actual provider identity atomically with the result.
+    default ProviderResult generateResult(String prompt) {
+        return new ProviderResult(generate(prompt), name(), 1, "SUCCESS");
+    }
+
+    record ProviderResult(String response, String provider, int providerAttempts, String primaryOutcome) { }
 }

@@ -6,7 +6,10 @@ public class ProviderException extends RuntimeException {
     public enum Reason {
         RATE_LIMITED,
         UNAVAILABLE,
-        INTERRUPTED
+        INTERRUPTED,
+        TIMEOUT,
+        CIRCUIT_OPEN,
+        CAPACITY_EXHAUSTED
     }
 
     private final Reason reason;

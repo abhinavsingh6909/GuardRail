@@ -104,6 +104,12 @@ public class GlobalExceptionHandler {
                 "The upstream provider is currently unavailable.");
             case INTERRUPTED -> error(HttpStatus.SERVICE_UNAVAILABLE, "PROVIDER_INTERRUPTED",
                 "Provider processing was interrupted.");
+            case TIMEOUT -> error(HttpStatus.GATEWAY_TIMEOUT, "PROVIDER_TIMEOUT",
+                "The upstream provider did not respond before the deadline.");
+            case CIRCUIT_OPEN -> error(HttpStatus.SERVICE_UNAVAILABLE, "PROVIDER_CIRCUIT_OPEN",
+                "The upstream provider is temporarily isolated.");
+            case CAPACITY_EXHAUSTED -> error(HttpStatus.SERVICE_UNAVAILABLE, "PROVIDER_CAPACITY_EXHAUSTED",
+                "Provider execution capacity is temporarily exhausted.");
         };
     }
 

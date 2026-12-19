@@ -22,7 +22,7 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
 class BudgetGatewayTest {
-    private final LlmProvider provider = mock(LlmProvider.class);
+    private final LlmProvider provider = mock(LlmProvider.class, CALLS_REAL_METHODS);
     private final BudgetService budget = mock(BudgetService.class);
     private final TenantPrincipal principal = new TenantPrincipal(UUID.randomUUID(), UUID.randomUUID());
     private final UUID requestId = UUID.randomUUID();
@@ -47,6 +47,7 @@ class BudgetGatewayTest {
     void outputBoundViolationMustNotSettleEvenAtZeroPrice() {
         when(provider.maxOutputBytes("Hello")).thenReturn(4);
         when(provider.generate("Hello")).thenReturn("12345");
+        when(provider.name()).thenReturn("simulated");
         var gateway = gateway(new PricingEngine(BigDecimal.ZERO, BigDecimal.ZERO));
         assertThatThrownBy(() -> gateway.chat(principal, requestId, new ChatRequest("Hello")))
             .isInstanceOf(BudgetService.InvalidReservationException.class);
