@@ -1,7 +1,6 @@
 # ADR-010: Bounded Operational Metrics
 
 - Status: Accepted; locally verified
-- Date: 2026-12-19
 - Related: ADR-001 (safe errors/correlation), ADR-005 (ledger), ADR-006 (budget), ADR-007 (quota), ADR-008 (cache), ADR-009 (resilience)
 
 ## Context

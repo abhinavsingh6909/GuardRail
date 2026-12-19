@@ -4,10 +4,6 @@
 
 Accepted
 
-## Date
-
-2026-12-18
-
 ## Context
 
 Budget reservations prevent financial overspending but do not independently protect request throughput, token throughput or authentication database capacity. Multiple application instances must share quota decisions.

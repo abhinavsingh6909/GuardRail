@@ -1,9 +1,5 @@
 # Experiment 001: Provider Latency Simulation
 
-## Date
-
-2026-12-14
-
 ## Objective
 
 Verify that GuardRail can introduce controlled

@@ -16,9 +16,25 @@ Applications relying on external LLM providers face several infrastructure chall
 GuardRail aims to address these challenges through a centralized gateway
 between client applications and LLM providers.
 
-**Local verification:** 139 automated tests passed; 64 Java files pass formatting;
-Docker smoke test passed. Initial alpha release and first GitHub Actions run
-are pending. Providers remain simulated; not a production-ready gateway.
+**Release status:** Initial alpha candidate — 143 automated tests passed, zero
+failures, errors or skipped tests. All 64 Java files pass formatting; GitHub CI,
+CodeQL execution and the non-root Docker smoke test passed. Providers remain
+simulated; GuardRail is not production-ready.
+
+### Engineering evidence
+
+| Capability | Observed result |
+| --- | --- |
+| Concurrent budget enforcement | 5 accepted, 15 rejected, zero overspending in a 20-request correctness experiment |
+| Tenant-isolated response cache | 9 of 10 identical requests served from cache; 90% lower simulated cost |
+| Provider resilience | 5/5 requests succeeded through fallback during simulated primary outage |
+| Concurrency experiment | 117.15 vs. 197.70 successful requests/s (16 platform threads vs. virtual threads) |
+| Release verification | 143 tests passed; Docker runtime UID 10001; smoke checks passed |
+
+These results are from local simulated workloads, not production benchmarks or
+real-provider savings. See the [architecture](docs/architecture.md),
+[roadmap](ROADMAP.md), [verification record](PROGRESS.md), and
+[benchmark methodology](docs/benchmarks/002-concurrency-and-observability.md).
 
 ## Implemented Features
 
@@ -104,14 +120,14 @@ are pending. Providers remain simulated; not a production-ready gateway.
 - Docker Compose database environment and Flyway migrations
 - Organization and API key schema with database constraints and indexes
 - Isolated PostgreSQL and Redis integration testing using Testcontainers
-- 139 passing automated tests (128 previously verified plus 11 Day 14 tests), zero failures, errors or skipped tests.
+- 143 passing automated tests, zero failures, errors or skipped tests.
 
 ### Build and Release Engineering
 
 - Maven Wrapper pinned to Maven 3.9.9 with distribution SHA-256 verification.
 - Spotless with Google Java Format; automated formatting check in Maven verify.
 - Multi-stage Docker app build and non-root runtime; opt-in Compose profile.
-- GitHub Actions for build/tests and container smoke; dependency review workflow and Dependabot configured (remote execution pending).
+- GitHub Actions for build/tests and container smoke, explicit Java 25 CodeQL analysis, dependency review and Dependabot; remote CI and review runs passed.
 - MIT project license, security policy, architecture and release checklist.
 
 ## Planned Features
@@ -120,7 +136,7 @@ are pending. Providers remain simulated; not a production-ready gateway.
 - Real-provider adapters and charge-aware routing/reconciliation
 - External metrics export, dashboards, and distributed tracing
 - Additional repeated and multi-instance performance experiments
-- First remote CI verification, dependency/image review and initial alpha release
+- Comprehensive dependency/image and production security review
 
 ## Technology Stack
 
@@ -142,7 +158,7 @@ are pending. Providers remain simulated; not a production-ready gateway.
 | AssertJ | Test assertions |
 | Testcontainers | Isolated PostgreSQL and Redis integration testing |
 | SLF4J | Application logging |
-| GitHub Actions | CI configuration (first remote run pending) |
+| GitHub Actions | Verified CI, integration tests, container smoke and CodeQL |
 
 ## Engineering Principles
 
@@ -222,10 +238,10 @@ Load the same administrator credential in that terminal:
 export GUARDRAIL_ADMIN_KEY="$(cat "$HOME/.guardrail/admin-key")"
 ```
 
-## Day 14 release setup
+## Release verification and container setup
 
-Local release hardening has passed 139 automated tests, formatting checks and
-the container smoke test. The MIT license covers the project source; third-party
+Release verification has passed 143 automated tests, formatting checks,
+GitHub CI and the container smoke test. The MIT license covers the project source; third-party
 dependencies retain their own licenses.
 
 Use the committed wrapper with a Java 25 JDK. On macOS, if several JDKs are installed, explicitly select Java 25 before running Maven.
@@ -368,7 +384,7 @@ curl -i http://localhost:8080/api/v1/usage \
 ```
 
 Example response after one successful `Hello` request for a fresh organization
-using the default simulation prices (December 2026 example):
+using the default simulation prices (illustrative billing-month example):
 
 ```json
 {
@@ -510,7 +526,7 @@ Request rejected: code=VALIDATION_FAILED, requestId=<uuid>
 Regression tests verify that confidential test markers are absent from captured application logs and error responses for the tested validation, malformed-body, and invalid-credential paths.
 This is not a comprehensive logging or security audit.
 
-### Administrator-assisted key recovery (Day 14)
+### Administrator-assisted key recovery
 
 An administrator may issue a fresh key for an existing organization **only**
 if all previous keys have been revoked. The final key may be revoked normally.
@@ -778,7 +794,7 @@ Each slot owns a process-local circuit breaker: CLOSED permits attempts; enough 
 
 The gateway reserves once, settles once with the successful winning provider, or attempts to release the pending reservation on failure. Failed simulated provider attempts do not create settled billing rows. This relies on simulation-only, known non-chargeable rejection semantics and shared pricing. Real providers may charge even when the gateway times out; do not reuse this policy without idempotency, per-provider pricing and reconciliation.
 
-Routed requests bypass the response cache because the final provider identity is not known before routing. Direct Day 11 caching remains unchanged. Successful chat responses include `providerAttempts` and `primaryOutcome`:
+Routed requests bypass the response cache because the final provider identity is not known before routing. Direct exact-match caching remains unchanged. Successful chat responses include `providerAttempts` and `primaryOutcome`:
 
 | Response route | providerAttempts | primaryOutcome |
 | --- | ---: | --- |
@@ -835,7 +851,7 @@ JVM heap cap 384 MiB, cache and failover disabled. Full machine/JVM configuratio
 individual HTTP samples and metrics deltas are written locally to
 `target/day13-performance.json` (not committed automatically).
 
-### Observed local results (December 19, 2026)
+### Observed local results
 
 | Metric | 16 platform threads | Virtual threads |
 | --- | ---: | ---: |
@@ -936,7 +952,7 @@ Integration tests use isolated PostgreSQL and Redis containers managed by Testco
 ./mvnw clean verify
 ```
 
-### Day 11 Verification Results (December 18, 2026)
+### Phase 7 — Response Caching Verification
 
 | Test Class | Passed |
 | --- | ---: |
@@ -975,11 +991,11 @@ Integration tests use isolated PostgreSQL and Redis containers managed by Testco
 | Settlement rollback and month consistency | Passed |
 | Previous development billing records | Preserved |
 
-Day 11 local build duration: 21.592 s. This is not a performance benchmark.
+Response-caching checkpoint build duration: 21.592 s. This is not a performance benchmark.
 
-### Day 12 Verification Results (December 19, 2026)
+### Phase 8 — Provider Resilience Verification
 
-Local `mvn clean verify` completed with BUILD SUCCESS and an executable JAR, total build duration 31.311 s. Aggregating all Surefire XML reports confirmed 117 executed tests, zero failures, zero errors and zero skipped. Day 12 added 19 tests to the previously verified 98.
+Local `mvn clean verify` completed with BUILD SUCCESS and an executable JAR, total build duration 31.311 s. Aggregating all Surefire XML reports confirmed 117 executed tests, zero failures, zero errors and zero skipped. Provider resilience added 19 tests to the previously verified 98.
 
 | New test class | Test count |
 | --- | ---: |
@@ -999,23 +1015,23 @@ python3 -c 'import glob,xml.etree.ElementTree as E; r=[E.parse(p).getroot() for 
 
 Observed report summary: 117 tests, 0 failures, 0 errors, 0 skipped. Tests exercise circuit transitions and stale completions, recovery, routing and non-retry policy, bounded capacity and interruption, and authenticated accounting across fallback, timeout, and total failure.
 
-The test suite covers status and chat endpoints, invalid prompts, malformed JSON, request correlation, sensitive-data leakage regressions, simulated provider failures, configuration validation, thread interruption, Flyway migrations, database integrity constraints, authentication, authorization, tenant isolation, and API key lifecycle operations. Day 8 additionally verifies UTF-8 token
+The test suite covers status and chat endpoints, invalid prompts, malformed JSON, request correlation, sensitive-data leakage regressions, simulated provider failures, configuration validation, thread interruption, Flyway migrations, database integrity constraints, authentication, authorization, tenant isolation, and API key lifecycle operations. The billing phase additionally verifies UTF-8 token
 estimation, exact and very small decimal costs, invalid prices, large token
 counts, ledger persistence, multi-key aggregation, tenant identity spoofing,
 month filtering, composite ownership constraints, duplicate request IDs,
 incorrect costs, and simulated provider and database-operation failure handling.
-Day 9 adds exact-budget acceptance and rejection, concurrent requests across two keys,
+The budget-enforcement phase adds exact-budget acceptance and rejection, concurrent requests across two keys,
 pending reservation accounting, release, smaller actual charges, duplicate and
 invalid settlement protection, rollback, historical costs, UTC-month consistency,
 tenant ownership, zero-cost requests, output-bound enforcement, and cleanup failure
-and interruption handling. Day 10 adds 11 tests for shared organization quotas, independent tenants, dual-counter admission, concurrency, expiry, authentication throttling, malformed Redis state, and rejection before budget/provider work.
+and interruption handling. The distributed rate-limiting phase adds 11 tests for shared organization quotas, independent tenants, dual-counter admission, concurrency, expiry, authentication throttling, malformed Redis state, and rejection before budget/provider work.
 
-Day 11 adds 17 tests covering exact prompt/provider/tenant identity, shared
+The response-caching phase adds 17 tests covering exact prompt/provider/tenant identity, shared
 organization cache across active keys, expiry, zero charges on hits, exhausted
 budgets, quota ordering, revocation, cache read/write failure handling,
 oversized cache values, and non-population after provider or settlement failure.
 
-### Day 13 Verification Results (December 19, 2026)
+### Phase 9 — Observability Verification
 
 The supplied local Surefire summary confirms 128 tests executed, 0 failures,
 0 errors, 0 skipped. The executable application was run in the authenticated
@@ -1038,9 +1054,9 @@ classification and sensitive-data exclusion. Both HTTP workloads returned
 ledger/metrics agreement, request-ID correlation and sensitive-log checks.
 Independent PostgreSQL queries confirmed 136 settled rows per measured
 organization (272 overall including warm-up), zero charge for each probe
-organization, and no RESERVED rows for the four Day 13 organizations.
+organization, and no RESERVED rows for the four experiment organizations.
 
-### Day 14 Verification Results (December 19, 2026)
+### Phase 10 — Release Hardening Verification (Initial Checkpoint)
 
 Local developer verification on Apple Silicon macOS, Temurin 25.0.5.1,
 Spring Boot 4.0.10, PostgreSQL 16.16 and Redis 7. Full Maven Wrapper
@@ -1077,11 +1093,37 @@ in the build image (otherwise Wrapper 3.3.4 can choose a tar.gz archive);
 and the formatter must run under the intended Java 25 JDK rather than the
 developer's default JDK 27. The checksum was retained. The initial Java 27
 test execution also passed 139 tests, but the formatting stage failed; the
-subsequent Java 25 verification succeeded. GitHub CI, complete dependency
-and image-security review, and remaining editor/compiler diagnostics are
-not yet independently verified.
+subsequent Java 25 verification succeeded. This was the initial local
+release-hardening checkpoint; the subsequent CI and security verification
+below supersedes its local-only status.
 
-### Manual Billing Verification (December 16, 2026)
+### Final Alpha Verification
+
+The release-hardening suite grew from 139 to **143 tests** after adding four
+header-only authentication regressions to `TenantSecurityTest`.
+
+| Check | Final observed result |
+| --- | --- |
+| Java 25 Maven clean verify | 143 passed; 0 failures, 0 errors, 0 skipped |
+| Spotless | 64 Java files compliant |
+| GitHub Actions CI | [Passed](https://github.com/abhinavsingh6909/GuardRail/actions/runs/50515502081) at `201b2f5` |
+| CodeQL execution | [Passed](https://github.com/abhinavsingh6909/GuardRail/actions/runs/50515502152) with explicit Java 25 build |
+| Docker application | Built and ran as UID 10001; PostgreSQL and Redis healthy |
+| Release HTTP smoke | All nine checks passed; two settled calls, USD 0.000036 simulated cost, zero outstanding reservations |
+
+The CSRF configuration finding was reviewed and accepted by the maintainer
+for the current non-browser, explicit API-key-header authentication model.
+The four regressions cover credentials in cookies or request parameters,
+session isolation, no session creation, and denied permission for untrusted
+cross-origin preflight. See [SECURITY.md](SECURITY.md). This is a documented
+exception, not a claim that CSRF is enabled or that all security risks are fixed.
+
+Dependency review reruns succeeded, and the maintainer's GitHub views showed
+no open Dependabot or secret-scanning alerts. These checks are not a complete
+transitive dependency, container-image or production security audit. No paid
+provider API calls were made.
+
+### Manual Billing Verification
 
 | Organization | Successful requests | Input tokens | Output tokens | Simulated cost (USD) |
 | --- | ---: | ---: | ---: | ---: |
@@ -1092,7 +1134,7 @@ not yet independently verified.
 HTTP usage responses matched the persisted PostgreSQL totals. All three
 successful request IDs matched their ledger entries. No paid API was invoked.
 
-### Manual Budget Concurrency Verification (December 17, 2026)
+### Manual Budget Concurrency Verification
 
 One local application instance, PostgreSQL 16.16, Java 25.0.5.1, simulated
 provider delay of 250 ms, two API keys for one fresh organization, and 20
@@ -1112,11 +1154,11 @@ charge of $0.000018000000; the organization's budget was $0.000090.
 | Overspending (USD) | 0.000000000000 |
 
 PostgreSQL confirmed five settled reservations, five matching ledger rows,
-matching accounting months, and zero outstanding reservations. Day 8's three
+matching accounting months, and zero outstanding reservations. The earlier billing experiment's three
 billing records were preserved. This is a local correctness experiment, not
 a throughput benchmark or a multi-instance load test.
 
-### Manual Distributed Rate-Limit Verification (December 18, 2026)
+### Manual Distributed Rate-Limit Verification
 
 Two local Java application instances on ports 8080 and 8081 shared one Redis and PostgreSQL deployment. Both used RPM=5, TPM=50, authentication RPM=600, and a simulated provider delay of 250 ms. Two distinct API keys shared an organization's quota during a 20-request concurrent HTTP experiment.
 
@@ -1135,7 +1177,7 @@ During a deliberate Redis outage, the public status endpoint returned 200 and a 
 
 This is a local correctness and recovery experiment with simulated provider charges, not a throughput or availability benchmark. No real API charges were incurred.
 
-### Manual Exact-Match Cache Verification (December 18, 2026)
+### Manual Exact-Match Cache Verification
 
 Two local Java instances on ports 8080 (disabled) and 8081 (enabled), sharing
 PostgreSQL and Redis, with default simulated pricing, 250 ms provider delay,
@@ -1171,7 +1213,7 @@ a third tenant's first request is a MISS.
 This is a small local simulation with artificially induced provider latency;
 it is not a production performance benchmark or a prediction of paid savings.
 
-### Manual Provider Resilience Verification (December 19, 2026)
+### Manual Provider Resilience Verification
 
 Apple Silicon MacBook, Java 25 project, local PostgreSQL/Redis Docker Compose. The demo starts three configurations sequentially on port 8080, creates fresh tenants, checks authenticated HTTP responses and validates usage; independent SQL queries confirmed the ledger and reservation results.
 
@@ -1245,10 +1287,10 @@ Architecture decisions, technical experiments, and benchmark results are maintai
 
 ## Project Status
 
-Currently under active development.
+Initial simulated-provider alpha candidate.
 
 The application foundation, provider simulation, structured error handling,
 PostgreSQL infrastructure, multi-tenant API key authentication, simulated token accounting, persistent billing, concurrency-safe budget enforcement, Redis-backed rate limiting, opt-in exact-match response caching, opt-in simulated provider resilience, and bounded chat observability are implemented and locally exercised.
-Day 14 release hardening passed the local test suite, formatter and Docker smoke experiment. First GitHub CI run, final diagnostics/dependency review and alpha tagging remain pending.
+Release verification is complete for the tested scope: 143 automated tests, formatter, GitHub CI, CodeQL execution and the non-root Docker smoke experiment. Initial alpha tagging remains pending. Comprehensive dependency/image and production security review is outside the verified scope.
 
 GuardRail is currently intended for local development and testing, not production use.

@@ -4,10 +4,6 @@
 
 Accepted
 
-## Date
-
-2026-12-13
-
 ## Context
 
 During validation testing, Spring MVC's default

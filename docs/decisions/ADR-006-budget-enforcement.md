@@ -4,13 +4,9 @@
 
 Accepted for bounded simulated provider requests.
 
-## Date
-
-2026-12-17
-
 ## Context
 
-Day 8 established tenant-scoped accounting but did not prevent overspending.
+The billing phase established tenant-scoped accounting but did not prevent overspending.
 Concurrent requests from multiple keys must not independently spend the same
 available budget. Provider latency must not hold a financial database lock.
 Existing billing records must continue to count toward monthly spending.
@@ -73,10 +69,10 @@ client-facing idempotency or production-ready financial infrastructure.
 
 ## Verification
 
-On December 17, 2026, Java 25.0.5.1 and PostgreSQL 16.16:
+Java 25.0.5.1 and PostgreSQL 16.16:
 
 - 70/70 automated tests passed in both Maven test and clean verify, including 15 new budget tests.
-- V3 migrated the existing development database without losing Day 8 billing records.
+- V3 migrated the existing development database without losing existing billing records.
 - A local HTTP experiment used two API keys, 20 concurrent client threads, 250 ms simulated provider delay, and a $0.000090 monthly budget.
 - Each successful Hello request cost an estimated $0.000018; five returned HTTP 200 and fifteen returned HTTP 429 BUDGET_EXCEEDED.
 - Five settled reservations matched five ledger rows and their accounting months; expenditure equaled $0.000090 with zero overspending and zero outstanding reservations.

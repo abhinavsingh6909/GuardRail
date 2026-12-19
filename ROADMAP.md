@@ -4,16 +4,11 @@
 
 Build a cost-aware, multi-tenant AI API gateway with secure authentication, financial correctness, distributed rate limiting, caching, provider resilience, and bounded operational observability.
 
-## Development Schedule
+## Development Approach
 
-Start date: 2026-12-09
-Target completion: 2026-12-23
-
-Core functionality and correctness take priority over experimental features and schedule targets.
+The project is organized by engineering milestones. Core functionality and correctness take priority over experimental features.
 
 ## Phase 1 - Application Foundation
-
-Days 1-5
 
 - [x] Development environment and repository setup
 - [x] Spring Boot application foundation
@@ -30,8 +25,6 @@ Days 1-5
 
 ## Phase 2 - Database Infrastructure
 
-Day 6
-
 - [x] PostgreSQL Docker Compose environment
 - [x] Spring JDBC integration
 - [x] HikariCP connection pooling
@@ -44,8 +37,6 @@ Day 6
 
 ## Phase 3 - Multi-Tenant Authentication
 
-Day 7
-
 - [x] Organization onboarding
 - [x] Secure random API key generation
 - [x] SHA-256 API key hashing
@@ -55,8 +46,6 @@ Day 7
 - [x] Tenant isolation tests
 
 ## Phase 4 - Token Accounting and Billing
-
-Day 8
 
 - [x] Simulated token accounting
 - [x] Configurable pricing engine
@@ -68,11 +57,9 @@ Day 8
 - [x] Database error classification improvement
 - [x] Authenticated simulated provider failure billing test
 
-Verified: 55/55 automated tests passing, Java 25, December 16, 2026.
+Verified: 55/55 automated tests passing, Java 25.
 
 ## Phase 5 - Budget Enforcement
-
-Day 9
 
 - [x] Budget reservations
 - [x] Budget settlement
@@ -82,13 +69,11 @@ Day 9
 - [x] Reservation recovery policy and month boundary semantics
 - [x] Concurrent overspending prevention tests
 - [x] Transaction failure and rollback tests
-- [ ] Review financial invariants and committed implementation after push
+- [ ] Further review of financial invariants for real-provider and production operation
 
-Verified locally: 70/70 automated tests passing on Java 25, December 17, 2026. The 20-request HTTP experiment returned five HTTP 200 and fifteen HTTP 429 responses, with exact budget settlement, zero overspending, and zero outstanding reservations.
+Verified locally: 70/70 automated tests passing on Java 25. The 20-request HTTP experiment returned five HTTP 200 and fifteen HTTP 429 responses, with exact budget settlement, zero overspending, and zero outstanding reservations.
 
 ## Phase 6 - Distributed Rate Limiting
-
-Day 10
 
 - [x] Redis infrastructure
 - [x] Request rate limiting
@@ -99,11 +84,9 @@ Day 10
 - [x] Source-IP authentication abuse protection
 - [x] Fail-closed Redis outage behavior and reconnection verification
 
-Verified locally: 81/81 automated tests passing on Java 25, December 18, 2026. Two-instance HTTP experiment accepted five of twenty concurrent requests; separate token experiment reached exactly 50 tokens. Redis recovered without application restart.
+Verified locally: 81/81 automated tests passing on Java 25. Two-instance HTTP experiment accepted five of twenty concurrent requests; separate token experiment reached exactly 50 tokens. Redis recovered without application restart.
 
 ## Phase 7 - Response Caching
-
-Day 11
 
 - [x] Exact-match response caching
 - [x] Tenant-isolated cache keys
@@ -113,11 +96,9 @@ Day 11
 - [x] Cost-saving measurements
 - [ ] Experimental semantic caching (deferred until correctness and quality review)
 
-Verified locally: 98/98 tests passing on Java 25, December 18, 2026. Ten identical sequential requests per tenant: ten provider calls without caching vs. one with caching, nine hits, 90% lower simulated cost, zero pending reservations. Cache-hit median latency was 5.47 ms vs. 281.42 ms baseline under a 250 ms simulated provider delay. Local simulation only.
+Verified locally: 98/98 tests passing on Java 25. Ten identical sequential requests per tenant: ten provider calls without caching vs. one with caching, nine hits, 90% lower simulated cost, zero pending reservations. Cache-hit median latency was 5.47 ms vs. 281.42 ms baseline under a 250 ms simulated provider delay. Local simulation only.
 
 ## Phase 8 - Provider Resilience
-
-Day 12
 
 - [x] Primary/fallback routing across two simulated provider slots
 - [x] Bounded provider attempt timeouts and cooperative cancellation
@@ -128,11 +109,9 @@ Day 12
 - [x] Reproducible local provider resilience experiment
 - [ ] Real-provider adapters, pricing and reconciliation (deferred)
 
-Verified locally December 19, 2026: Maven BUILD SUCCESS, 117/117 tests passed (19 additional tests, zero failures/errors/skipped). Five requests succeeded through fallback despite primary outage; two attempted-primary median 285.41 ms vs. three circuit-skip median 12.14 ms. Timeout returned 504 without retry, next request succeeded through fallback; both unavailable returned two 503 responses. Six settled charges, three released reservations and zero outstanding reservations. Simulation only.
+Verified locally: Maven BUILD SUCCESS, 117/117 tests passed (19 additional tests, zero failures/errors/skipped). Five requests succeeded through fallback despite primary outage; two attempted-primary median 285.41 ms vs. three circuit-skip median 12.14 ms. Timeout returned 504 without retry, next request succeeded through fallback; both unavailable returned two 503 responses. Six settled charges, three released reservations and zero outstanding reservations. Simulation only.
 
 ## Phase 9 - Observability and Performance
-
-Day 13
 
 - [x] Administrator-only bounded, process-local chat metrics
 - [x] Request latency measurements (server filter and client HTTP)
@@ -142,7 +121,7 @@ Day 13
 - [x] Reproducible performance runner and local JSON reports
 - [x] Request context and sensitive-log verification
 
-Verified locally December 19, 2026: 128/128 tests, zero failures/errors/skipped.
+Verified locally: 128/128 tests, zero failures/errors/skipped.
 Both configurations served 120/120 measured requests, with 48 concurrent clients
 and simulated 100 ms provider delay. Throughput was 117.15 vs. 197.70 req/s
 (16 platform threads vs. virtual threads); median HTTP latency 344.83 vs.
@@ -153,9 +132,7 @@ reservations. Single local run per configuration, not a production benchmark.
 
 ## Phase 10 - Release
 
-Day 14
-
-- [x] Final integration tests (139/139)
+- [x] Final automated tests (143/143, including four authentication regressions)
 - [x] GitHub Actions CI configuration and dependency review workflow
 - [x] Docker application packaging and non-root runtime
 - [x] Targeted security/correctness hardening and regression tests
@@ -165,16 +142,18 @@ Day 14
 - [x] Maven Wrapper with checksum and MIT licensing
 - [x] Architecture documentation and reproducible setup
 - [x] Technical demonstration (local Docker HTTP smoke)
-- [ ] Verify first GitHub Actions run after pushing
-- [ ] Inspect remaining editor/compiler diagnostics and dependency/image alerts
-- [ ] Initial alpha release
+- [x] Verify GitHub Actions CI and CodeQL execution
+- [x] Review security/dependency notifications and document the CSRF exception
+- [ ] Review final documentation and confirm release-commit CI
+- [ ] Publish initial alpha pre-release
 
-Verified locally December 19, 2026: Java 25.0.5.1, Maven BUILD SUCCESS,
-139 tests passed, 64 Java files format-compliant. Docker app built and ran
+Verified locally: Java 25.0.5.1, Maven BUILD SUCCESS,
+143 tests passed, 64 Java files format-compliant. Docker app built and ran
 as UID 10001, smoke passed all HTTP security and metrics checks; two
 settled simulated calls cost USD 0.000036, zero outstanding reservations.
-CI and comprehensive security review remain pending. The scope is local
-simulated functionality, not production readiness.
+Remote CI and CodeQL also passed at `201b2f5`. Comprehensive dependency, image
+and security review is deferred. The scope is local simulated functionality,
+not production readiness.
 
 ## Engineering Requirements
 
@@ -190,7 +169,7 @@ simulated functionality, not production readiness.
 
 ## Future Improvements
 
-Features that cannot be completed safely within the initial release schedule will be deferred.
+The following features are deferred beyond the initial simulated alpha.
 
 - Real LLM provider integrations and charge reconciliation
 - Client-facing retry idempotency

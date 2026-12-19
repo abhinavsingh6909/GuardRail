@@ -1,7 +1,6 @@
 # ADR-008: Tenant-Isolated Exact-Match Response Caching
 
 - Status: Accepted; verified locally
-- Date: 2026-12-18
 - Related: ADR-004 (tenant authentication), ADR-005 (billing), ADR-006 (budget), ADR-007 (distributed rate limiting)
 
 ## Context

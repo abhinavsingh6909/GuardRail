@@ -57,7 +57,9 @@ Default Compose starts PostgreSQL/Redis for local Java development. Add
 Ports are published only to local loopback, while the application connects
 to internal Compose service names. No external service or LLM payment required. The local Docker smoke test
 verified UID 10001, request security, protected metrics and exact simulated
-settlement. See the release checklist for outstanding CI and audit checks.
+settlement. The final local suite and remote CI passed (143 tests); CodeQL
+execution also passed. See the [release checklist](release-checklist.md) for
+publication status and deferred security review.
 
 ## Known limits
 

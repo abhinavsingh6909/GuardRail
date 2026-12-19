@@ -1,8 +1,7 @@
 # ADR-011: Release hardening and local deployment
 
-- Status: Implemented and verified locally; remote CI and alpha release pending
-- Date: 2026-12-19
-- Prior checkpoint: verified Day 13 implementation (128/128 locally passing tests)
+- Status: Implemented; local verification, remote CI and CodeQL execution passed; alpha publication pending
+- Prior checkpoint: verified observability implementation (128/128 locally passing tests)
 
 ## Context
 
@@ -114,7 +113,7 @@ pre-release only after local verification and a successful CI run.
 
 ## Observed verification
 
-On December 19, Java 25.0.5.1 Maven clean verify succeeded in 28.957 s,
+At the initial release-hardening checkpoint, Java 25.0.5.1 Maven clean verify succeeded in 28.957 s,
 with 139 tests, zero failures/errors/skipped and all 64 Java files clean.
 Docker built successfully after adding curl and unzip to the build stage;
 wrapper ZIP checksum validation remains enabled. A prior Java 27 run passed
@@ -123,11 +122,19 @@ The container ran as UID 10001 and the HTTP smoke experiment passed declared
 and chunked limits, encoding rejection, authentication order, key recovery,
 revocation and protected aggregate metrics. Exactly two settled simulated calls
 cost USD 0.000036; outstanding reservation amount was zero, as reported by
-usage API. The first remote CI run and full diagnostics/security review remain
-pending.
+usage API.
+
+Final verification added four header-only authentication regressions, yielding
+143 passing tests, zero failures/errors/skipped and 64 format-compliant Java
+files. Remote CI (run 50515502081) and CodeQL (run 50515502152) succeeded at
+`201b2f5`; a fresh local non-root container smoke test also passed. The
+maintainer accepted the disabled-CSRF alert for the explicit header-only,
+non-browser design documented in [SECURITY.md](../../SECURITY.md).
+The finding is a documented exception, not a claim of code remediation.
+Comprehensive dependency/image and production security review remains deferred.
 
 ## Limitations
 
 Local development only; no real LLM costs or production-capacity claims.
 No migrations or durable accounting model changes in this increment.
-Do not create a release until the remaining release checks and remote CI complete.
+Publish the pre-release only after reviewing the final documentation and confirming CI on the release commit.

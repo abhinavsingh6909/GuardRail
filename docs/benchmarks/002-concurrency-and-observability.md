@@ -1,9 +1,8 @@
 # Experiment 002: Local Concurrency and Observability
 
-- Date: 2026-12-19
 - Status: Local developer experiment verified from terminal and PostgreSQL output
 - Runner: [scripts/day13-demo.py](../../scripts/day13-demo.py)
-- Prerequisite committed checkpoint: `4d0a7b2` (Day 12); Day 13 implementation applied locally
+- Experiment implementation checkpoint: `6201fcc` (observability and performance)
 - No paid API calls
 
 ## Question
@@ -37,7 +36,7 @@ The raw machine settings, JVM version, JAR SHA-256, individual client samples
 and metric deltas are written by the runner to `target/day13-performance.json`.
 That raw report was not supplied here; this record transcribes the developer's
 actual terminal output. Hardware/runtime information is from the prior project
-development environment and was not re-read from the raw Day 13 report.
+development environment and was not re-read from the raw performance report.
 
 ## Reproduce
 
@@ -46,9 +45,9 @@ listening on port 8080:
 
 ```bash
 docker compose up -d --wait
-mvn clean verify
+./mvnw clean verify
 # Set the existing admin key without printing it.
-export GUARDRAIL_ADMIN_KEY="$(cat "$HOME/.guardrail/day7-admin-key")"
+export GUARDRAIL_ADMIN_KEY="$(cat "$HOME/.guardrail/admin-key")"
 python3 -u scripts/day13-demo.py
 ```
 
@@ -105,12 +104,12 @@ The script returned:
 
 The developer independently queried PostgreSQL:
 
-| Organization | Settled calls | Simulated cost USD |
+| Experiment organization role | Settled calls | Simulated cost USD |
 | --- | ---: | ---: |
-| Day13Platform-9ef8a7e7 | 136 | 0.002448000000 |
-| Day13PlatformProbe-5e2df872 | 0 | 0 |
-| Day13Virtual-bc2304b0 | 136 | 0.002448000000 |
-| Day13VirtualProbe-3044cee4 | 0 | 0 |
+| Platform workload | 136 | 0.002448000000 |
+| Platform probe | 0 | 0 |
+| Virtual-thread workload | 136 | 0.002448000000 |
+| Virtual-thread probe | 0 | 0 |
 | Total | 272 | 0.004896000000 |
 
 The separate RESERVED-reservation query returned zero rows. Warm-up accounted

@@ -4,10 +4,6 @@
 
 Accepted
 
-## Date
-
-2026-12-14
-
 ## Context
 
 External LLM providers can experience outages,

@@ -2,14 +2,10 @@
 
 ## Current Status
 
-- Start date: 2026-12-09
-- Current development day: 14
-- Current phase: Local release hardening verified; remote CI and alpha release pending
-- Development strategy: Accelerated implementation
-- Target completion date: 2026-12-23
-- Application status: Verified locally
-- Automated tests: 139 passing (128 previously verified; 11 added; zero failures/errors/skipped)
-- Previous remote checkpoint: `4d0a7b2` (Day 12, verified on GitHub before Day 13); Day 13 committed locally per developer; combined push pending
+- Current phase: Phase 10 — Release hardening verified; initial alpha publication pending
+- Application status: Local simulated gateway verified; CI and CodeQL execution passed
+- Automated tests: **143 passing**, zero failures/errors/skipped (139 release-hardening tests plus four authentication/CSRF regressions)
+- Verified source checkpoint: `201b2f5` — CI and CodeQL passed; final documentation and pre-release publication remain
 
 ## Development Environment
 
@@ -42,11 +38,11 @@
 - [x] Opt-in simulated provider resilience and local verification
 - [x] Administrator-only bounded chat metrics, safe logging and local performance experiment
 - [x] Targeted release hardening, local Docker packaging and regression verification
-- [x] CI and dependency review configuration; remote execution pending
+- [x] CI, CodeQL and dependency review workflows executed successfully
 
-## Day 13 Tasks
+## Phase 9 Completion Checklist
 
-- [x] Verify Day 12 commit on GitHub
+- [x] Verify provider-resilience checkpoint on GitHub
 - [x] Implement bounded chat metrics and administrator-only access
 - [x] Measure synchronous HTTP latency, status, in-flight, thread and successful-response metadata
 - [x] Add metric, filter and authenticated integration tests
@@ -54,19 +50,21 @@
 - [x] Run local platform/virtual thread comparison and generate report
 - [x] Verify settled ledger totals, zero-budget probes and absence of pending reservations
 - [x] Verify request-ID correlation and sensitive-log checks in tested paths
-- [x] Commit Day 13 locally (developer reported)
-- [ ] Review remote Day 13 / Day 14 commits after combined push
+- [x] Push observability and release-hardening commits to GitHub
 
-## Current Tasks - Day 14
+## Phase 10 Completion Checklist
 
 - [x] Maven Wrapper and formatting, MIT license, CI configuration
 - [x] Request body limit, safe errors and last-key recovery
-- [x] Verify 139 automated tests and all 64 Java files under Java 25
+- [x] Verify 143 automated tests and all 64 Java files under Java 25
 - [x] Build and smoke-test container, verify non-root UID
 - [x] Document measured local verification results
-- [ ] Review remaining diagnostics, dependency and container risks
-- [ ] Review staged changes, commit and push
-- [ ] Verify first GitHub Actions run before alpha release
+- [x] Verify remote CI and CodeQL; review dependency alerts and security scan findings
+- [x] Document header-only authentication and add four regression tests
+- [ ] Review final documentation changes and confirm CI on the release commit
+- [ ] Publish `v0.1.0-alpha.1` as an explicitly simulated pre-release
+
+A comprehensive dependency, container-image and production security audit is deferred; the alpha is not production-ready.
 
 ## Implemented Features
 
@@ -136,7 +134,7 @@
 - Explicit simulated non-chargeable rejection or primary circuit skip can use fallback at most once.
 - No automatic retry on timeout, interruption, unexpected failure or saturation.
 - One budget reservation across routes; winning provider identity travels with result; failed simulated requests release pending reservations.
-- Routed requests bypass caching; direct Day 11 cache behavior remains unchanged.
+- Routed requests bypass caching; direct exact-match cache behavior remains unchanged.
 
 ### Observability and performance
 
@@ -158,7 +156,7 @@
 
 - JUnit, MockMvc, AssertJ, Mockito, OutputCaptureExtension, and Testcontainers.
 - Real PostgreSQL and Redis test containers separated from development data.
-- 139 passing tests (128 verified on Day 13; 11 added on Day 14), zero failures/errors/skipped. Local executable application, format check and Docker HTTP smoke verified.
+- 143 passing tests (128 at the observability checkpoint, 11 release-hardening tests and four additional authentication regressions), zero failures/errors/skipped. Local executable application, format check, Docker HTTP smoke, GitHub CI and CodeQL execution verified.
 
 ## Architecture Decisions
 
@@ -212,23 +210,25 @@
 - Production TLS and comprehensive security review pending.
 - Status endpoint measures HTTP responsiveness rather than dependency readiness.
 - Mockito explicit test agent and native macOS Netty resolver profiles configured; full diagnostic review remains pending. Redis reconnection can take time after restart.
-- All 64 Java files now pass Spotless; remaining IDE/compiler diagnostics and dependency/image audit have not been independently verified.
+- All 64 Java files pass Spotless; editor errors were cleared, but toolchain/version notifications may remain. A comprehensive dependency/image audit has not been performed.
 
 ## Next Development Session
 
-Initial alpha release follow-up: review outstanding diagnostics, confirm tracked wrapper and CI files, push both days, inspect CI and dependency alerts, and tag only after successful checks. Continue learning the implemented system and preparing interview explanations.
+Review the final documentation diff, confirm CI on the release commit, and publish the initial simulated-provider alpha. Future work is tracked in the roadmap; this milestone does not certify production readiness.
 
 ## Development Log
 
-### Day 1 - 2026-12-09
+### Phase 1 - Application Foundation
+
+#### Environment and repository setup
 
 Development environment verified and existing GitHub repository cloned. Initial documentation and repository configuration established.
 
-### Day 2 - 2026-12-10
+#### REST application
 
 Initialized Maven-based Spring Boot application and GET /api/v1/status. Verified JSON serialization and default error handling. Manual checks returned HTTP 200 for valid GET, 404 for unknown endpoint, and 405 for unsupported POST. All three checks passed under the then-current API policy.
 
-### Day 3 - 2026-12-12
+#### Simulated gateway and validation
 
 Implemented the simulated LLM gateway, record DTOs, validation, provider abstraction, service layer, and constructor injection.
 
@@ -237,7 +237,7 @@ Implemented the simulated LLM gateway, record DTOs, validation, provider abstrac
 - Maven clean verify: BUILD SUCCESS; executable JAR generated.
 - Identified sensitive-input logging during validation failures.
 
-### Day 4 - 2026-12-13
+#### Error handling and request correlation
 
 Implemented centralized exception handling, server-generated request IDs, MDC management, and controlled logging for input-related failures.
 
@@ -247,7 +247,7 @@ Implemented centralized exception handling, server-generated request IDs, MDC ma
 - Request IDs matched response headers, error bodies, and application logs.
 - Confidential markers were absent from tested error responses and captured logs.
 
-### Day 5 - 2026-12-14
+#### Provider failure and latency simulation
 
 Implemented deterministic provider failure modes, artificial latency, fail-fast configuration validation, typed exceptions, and cooperative interruption handling.
 
@@ -257,7 +257,7 @@ Implemented deterministic provider failure modes, artificial latency, fail-fast 
 - Artificial delay experiment: 0 ms configured produced 70.960 ms total HTTP time; 1500 ms configured produced 1593.852 ms; observed difference 1522.892 ms.
 - One observation per configuration; not a production performance benchmark.
 
-### Day 6 - 2026-12-15
+### Phase 2 - Database Infrastructure
 
 Integrated PostgreSQL 16.16, Docker Compose, Spring JDBC, HikariCP, and Flyway. Created organizations and API keys schema with database constraints and indexes. Added isolated real PostgreSQL testing with Testcontainers.
 
@@ -268,7 +268,7 @@ Integrated PostgreSQL 16.16, Docker Compose, Spring JDBC, HikariCP, and Flyway. 
 - Maven test and clean verify: BUILD SUCCESS; executable JAR generated.
 - Commit: `78b615a`.
 
-### Day 7 - 2026-12-15
+### Phase 3 - Multi-Tenant Authentication
 
 Implemented stateless multi-tenant API key authentication, administrator-controlled onboarding, secure random credentials, SHA-256 storage, tenant authorization, and revocation.
 
@@ -279,7 +279,7 @@ Implemented stateless multi-tenant API key authentication, administrator-control
 - Initial startup failure resolved by starting PostgreSQL.
 - Commit: `62a3e9d`.
 
-### Day 8 - 2026-12-16
+### Phase 4 - Token Accounting and Billing
 
 Implemented deterministic simulated token estimates, exact configurable pricing, and a persistent billing ledger. Added tenant-scoped monthly usage and passed authenticated identity explicitly into gateway processing. Improved database error classification.
 
@@ -309,14 +309,14 @@ Manual experiment using default simulated prices of $1 input and $2 output per m
 - Historical price snapshots matched configured prices.
 - Failed simulated provider requests create no successful ledger row in the integration test.
 
-No paid services used on Days 1-8. All costs above are simulated. Budget enforcement was the next milestone at the end of Day 8.
+No paid services were used for these experiments. All costs above are simulated. The next milestone was concurrency-safe budget enforcement.
 
 
-### Day 9 - 2026-12-17
+### Phase 5 - Budget Enforcement
 
 Implemented budget admission, reservations, settlement, and release through
 PostgreSQL transactions. V3 adds a reservation table and explicit UTC billing
-months, preserving the Day 8 ledger. Gateway generation is outside financial
+months, preserving the earlier billing ledger. Gateway generation is outside financial
 locks, and the provider's maximum output-byte bound determines the reservation.
 The usage endpoint now reports monthly budget, pending reservations, and remaining funds.
 
@@ -354,14 +354,14 @@ legacy costs, accounting month, and interrupted or failed provider cleanup.
 IDE diagnostics: six unused/duplicate import warnings, one Testcontainers
 resource-lifecycle diagnostic, and one Spring Boot version notification.
 Existing Flyway metadata, Mockito agent, and orphan Redis warnings remain
-non-blocking for this build. Redis cleanup is planned for Day 10; remaining
+non-blocking for this build. Redis cleanup was addressed during distributed rate limiting; remaining
 quality diagnostics will be investigated during release hardening.
 
 No paid API calls were made. This is a correctness test of simulated charges,
 not a production or performance claim. Documentation and Git checkpoint are
-prepared after local verification; the committed source review is pending.
+prepared after local verification; this was a historical checkpoint.
 
-### Day 10 - 2026-12-18
+### Phase 6 - Distributed Rate Limiting
 
 Integrated Redis 7, Spring Data Redis/Lettuce, organization RPM/TPM quotas, atomic Lua admission, source-IP authentication throttling and fail-closed error handling. Existing financial transactions and migrations are unchanged.
 
@@ -377,9 +377,9 @@ Integrated Redis 7, Spring Data Redis/Lettuce, organization RPM/TPM quotas, atom
 - New Netty macOS DNS warning and existing non-blocking diagnostics remain scheduled for final review.
 - No real API charges. Local correctness experiment only, not a throughput benchmark.
 
-Day 10 committed checkpoint: `ff46160`, verified before installing Day 11.
+Committed checkpoint: `ff46160` (distributed rate limiting).
 
-### Day 11 - 2026-12-18
+### Phase 7 - Response Caching
 
 Implemented opt-in, tenant-isolated exact-match response caching using Redis.
 The gateway checks quota before cache lookup, skips financial mutations and
@@ -402,7 +402,7 @@ provider calls on hits, and stores eligible misses only after settlement.
 Estimated savings: USD 0.000162 (90%); cache hit rate 90%.
 The third tenant missed independently. Two separate Redis keys had TTLs of
 266 and 267 seconds. PostgreSQL confirmed 10, 1 and 1 provider ledger rows
-respectively, matching expected costs; zero pending reservations for all Day 11
+respectively, matching expected costs; zero pending reservations for all cache experiment
 experiment organizations. No paid provider calls. Results apply only to the
 local simulated sequential workload, not production traffic.
 
@@ -411,9 +411,9 @@ screenshots; individual warnings not yet inspected. Netty macOS DNS fallback
 warning persists. Code formatting and diagnostics remain release-hardening
 tasks, not evidence of a failed build.
 
-Day 11 committed checkpoint: `f07f9d8`, verified before Day 12.
+Committed checkpoint: `f07f9d8` (response caching).
 
-### Day 12 - 2026-12-19
+### Phase 8 - Provider Resilience
 
 Implemented opt-in simulation-only provider resilience: primary and fallback slots,
 per-slot process-local circuit breakers, single recovery probes, bounded executor/queue
@@ -440,10 +440,10 @@ All settled ledger rows named simulated-fallback. No paid API calls, no pending
 reservations. The script output ended PROVIDER RESILIENCE EXPERIMENT PASSED.
 This was a correctness experiment using artificial latency, not production performance.
 The supplied VS Code screenshots show zero errors, eleven warnings and one information
-diagnostic; release cleanup remains pending. Day 12 committed checkpoint: `4d0a7b2`, verified before Day 13.
+diagnostic; release cleanup remains pending. Committed checkpoint: `4d0a7b2` (provider resilience).
 
 
-### Day 13 - 2026-12-19
+### Phase 9 - Observability and Performance
 
 Implemented bounded process-local operational metrics for synchronous chat
 requests, with administrator-only GET /api/v1/admin/metrics, coherent snapshots
@@ -479,18 +479,18 @@ Potential database contention is a hypothesis, not directly measured.
 
 The script reported metrics/ledger agreement, administrator-only access,
 request-ID correlation and sensitive-log checks passed. Independent PostgreSQL
-queries confirmed 136 settled rows each for Day13Platform-9ef8a7e7 and
-Day13Virtual-bc2304b0; both separate probe organizations had zero settled rows,
+queries confirmed 136 settled rows each for the platform and virtual-thread
+workload organizations; both separate probe organizations had zero settled rows,
 all four had zero outstanding RESERVED rows. Combined simulated ledger cost
 was USD 0.004896. Local JSON report saved as target/day13-performance.json;
 this documentation transcribes the supplied terminal summary, not its raw
 sample array. One run per mode, deliberately bounded platform baseline,
 local synthetic delay, not a production or universal performance claim.
 
-Day 13 committed locally per developer; combined push pending.
+Committed checkpoint: `6201fcc` (observability and performance), pushed to GitHub.
 
 
-### Day 14 - 2026-12-19
+### Phase 10 - Release Hardening
 
 Local developer verification on Apple Silicon macOS, Temurin 25.0.5.1,
 Spring Boot 4.0.10, PostgreSQL 16.16 and Redis 7. Full Maven Wrapper
@@ -527,8 +527,34 @@ in the build image (otherwise Wrapper 3.3.4 can choose a tar.gz archive);
 and the formatter must run under the intended Java 25 JDK rather than the
 developer's default JDK 27. The checksum was retained. The initial Java 27
 test execution also passed 139 tests, but the formatting stage failed; the
-subsequent Java 25 verification succeeded. GitHub CI, complete dependency
-and image-security review, and remaining editor/compiler diagnostics are
-not yet independently verified.
+subsequent Java 25 verification succeeded. This was the initial local
+release-hardening checkpoint; the subsequent CI and security verification
+below supersedes its local-only status.
 
-This closes the scheduled local implementation milestone. Remote CI and alpha publication remain pending.
+The release-hardening checkpoint was committed and pushed as `a0bf29b`. The subsequent verification below supersedes the earlier local-only status.
+
+### Final Alpha Verification
+
+The release-hardening suite grew from 139 to **143 tests** after adding four
+header-only authentication regressions to `TenantSecurityTest`.
+
+| Check | Final observed result |
+| --- | --- |
+| Java 25 Maven clean verify | 143 passed; 0 failures, 0 errors, 0 skipped |
+| Spotless | 64 Java files compliant |
+| GitHub Actions CI | [Passed](https://github.com/abhinavsingh6909/GuardRail/actions/runs/50515502081) at `201b2f5` |
+| CodeQL execution | [Passed](https://github.com/abhinavsingh6909/GuardRail/actions/runs/50515502152) with explicit Java 25 build |
+| Docker application | Built and ran as UID 10001; PostgreSQL and Redis healthy |
+| Release HTTP smoke | All nine checks passed; two settled calls, USD 0.000036 simulated cost, zero outstanding reservations |
+
+The CSRF configuration finding was reviewed and accepted by the maintainer
+for the current non-browser, explicit API-key-header authentication model.
+The four regressions cover credentials in cookies or request parameters,
+session isolation, no session creation, and denied permission for untrusted
+cross-origin preflight. See [SECURITY.md](SECURITY.md). This is a documented
+exception, not a claim that CSRF is enabled or that all security risks are fixed.
+
+Dependency review reruns succeeded, and the maintainer's GitHub views showed
+no open Dependabot or secret-scanning alerts. These checks are not a complete
+transitive dependency, container-image or production security audit. No paid
+provider API calls were made.

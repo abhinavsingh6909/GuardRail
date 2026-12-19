@@ -4,10 +4,6 @@
 
 Accepted
 
-## Date
-
-2026-12-16
-
 ## Context
 
 GuardRail must attribute LLM usage and estimated expenditure to an authenticated organization before enforcing its monthly budget. Real LLM calls incur costs and would introduce external dependencies during development. The existing gateway returns simulated text and has authenticated tenant identity, but previously recorded no per-request costs.
@@ -64,7 +60,7 @@ Trade-offs:
 
 ## Verification
 
-December 16, 2026, Java 25.0.5.1, PostgreSQL 16.16:
+Java 25.0.5.1, PostgreSQL 16.16:
 
 - 55/55 automated tests passed in both mvn test and mvn clean verify.
 - Seven pricing/estimation tests, nine billing integration tests, one authenticated provider-failure billing test, and two new database-error component tests.
@@ -78,4 +74,4 @@ December 16, 2026, Java 25.0.5.1, PostgreSQL 16.16:
 
 This decision implements estimated usage accounting, not budget enforcement or actual provider billing. A unique internal request ID does not implement HTTP retry idempotency. An already committed ledger record can remain if response delivery fails. Real provider calls may incur costs even when local persistence fails; reconciliation will require additional design.
 
-The current ledger is an application-level insert-only accounting path, not a database-enforced immutable audit log. Monthly budget reservations, concurrency-safe settlement, abandoned reservation recovery, month boundary semantics for in-flight requests, and rollback testing are the next milestone.
+The current ledger is an application-level insert-only accounting path, not a database-enforced immutable audit log. Monthly budget reservations, concurrency-safe settlement, abandoned reservation recovery, month boundary semantics for in-flight requests, and rollback testing are addressed by the subsequent [budget-enforcement decision](ADR-006-budget-enforcement.md), except that automated abandoned-reservation recovery remains future work.

@@ -1,7 +1,6 @@
 # ADR-009: Simulation-Only Provider Resilience
 
 - Status: Accepted; local correctness experiment verified
-- Date: 2026-12-19
 - Related: ADR-002 (provider simulation), ADR-005 (billing), ADR-006 (budget), ADR-007 (rate limiting), ADR-008 (cache)
 
 ## Context
@@ -33,7 +32,7 @@ introduce no new Maven dependency or database migration.
   simulated-fallback), number of attempted slots and primary outcome.
 - The router deliberately returns no cache namespace. Routed requests
   bypass response caching because the actual provider is not known before
-  routing. The direct Day 11 cache path remains unchanged.
+  routing. The direct exact-match cache path remains unchanged.
 
 ### Circuit breaker
 
@@ -105,7 +104,7 @@ policy, real upstream cancellation guarantee, or persistent route metrics.
 
 ## Verification
 
-December 19, 2026, local Apple Silicon MacBook. Maven clean verify reported
+Local Apple Silicon MacBook. Maven clean verify reported
 BUILD SUCCESS, JAR packaging completed and total build time 31.311 s.
 19 new tests (4 circuit tests, 12 router tests and 3 authenticated
 integration tests), with 117 executed in the full suite. Aggregated Surefire

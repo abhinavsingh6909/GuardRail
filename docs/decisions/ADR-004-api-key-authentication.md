@@ -4,10 +4,6 @@
 
 Accepted
 
-## Date
-
-2026-12-15
-
 ## Context
 
 GuardRail serves multiple organizations that require
