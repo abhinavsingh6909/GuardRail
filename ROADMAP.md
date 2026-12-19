@@ -155,18 +155,26 @@ reservations. Single local run per configuration, not a production benchmark.
 
 Day 14
 
-- [ ] Final integration tests
-- [ ] GitHub Actions continuous integration
-- [ ] Docker application packaging
-- [ ] Security and correctness review
-- [ ] Last-key revocation policy and administrator-assisted recovery
-- [ ] HTTP body-size limits and safe unexpected error handling
-- [ ] Code formatting and import cleanup
-- [ ] Maven Wrapper, explicit license choice, and dependency security checks
-- [ ] Architecture documentation
-- [ ] Reproducible setup instructions
-- [ ] Technical demonstration
-- [ ] Initial release
+- [x] Final integration tests (139/139)
+- [x] GitHub Actions CI configuration and dependency review workflow
+- [x] Docker application packaging and non-root runtime
+- [x] Targeted security/correctness hardening and regression tests
+- [x] Last-key revocation and administrator-assisted recovery
+- [x] HTTP body-size limits and safe unexpected error handling
+- [x] Java formatting and import cleanup (64 Java files)
+- [x] Maven Wrapper with checksum and MIT licensing
+- [x] Architecture documentation and reproducible setup
+- [x] Technical demonstration (local Docker HTTP smoke)
+- [ ] Verify first GitHub Actions run after pushing
+- [ ] Inspect remaining editor/compiler diagnostics and dependency/image alerts
+- [ ] Initial alpha release
+
+Verified locally December 19, 2026: Java 25.0.5.1, Maven BUILD SUCCESS,
+139 tests passed, 64 Java files format-compliant. Docker app built and ran
+as UID 10001, smoke passed all HTTP security and metrics checks; two
+settled simulated calls cost USD 0.000036, zero outstanding reservations.
+CI and comprehensive security review remain pending. The scope is local
+simulated functionality, not production readiness.
 
 ## Engineering Requirements
 

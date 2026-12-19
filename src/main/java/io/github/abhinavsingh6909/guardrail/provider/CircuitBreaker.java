@@ -6,9 +6,19 @@ import java.util.function.LongSupplier;
 
 /** Local, generation-aware circuit; no lock is held during provider execution. */
 final class CircuitBreaker {
-    enum State { CLOSED, OPEN, HALF_OPEN }
-    enum Outcome { SUCCESS, FAILURE, NEUTRAL }
-    record Permit(long generation, boolean probe) { }
+    enum State {
+        CLOSED,
+        OPEN,
+        HALF_OPEN
+    }
+
+    enum Outcome {
+        SUCCESS,
+        FAILURE,
+        NEUTRAL
+    }
+
+    record Permit(long generation, boolean probe) {}
 
     private final int threshold;
     private final long cooldownNanos;

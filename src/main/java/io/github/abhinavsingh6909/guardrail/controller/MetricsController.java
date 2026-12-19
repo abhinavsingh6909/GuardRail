@@ -1,10 +1,9 @@
 package io.github.abhinavsingh6909.guardrail.controller;
 
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RestController;
-
 import io.github.abhinavsingh6909.guardrail.filter.ChatMetricsFilter;
 import io.github.abhinavsingh6909.guardrail.observability.ChatMetrics;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class MetricsController {

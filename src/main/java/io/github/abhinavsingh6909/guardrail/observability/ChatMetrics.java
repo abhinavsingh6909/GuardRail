@@ -5,13 +5,22 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Process-local, bounded-cardinality operational counters for synchronous chat
- * requests. The ledger, not this volatile registry, is the billing authority.
+ * Process-local, bounded-cardinality operational counters for synchronous chat requests. The
+ * ledger, not this volatile registry, is the billing authority.
  */
 public final class ChatMetrics {
     public enum Status {
-        HTTP_200, HTTP_400, HTTP_401, HTTP_403, HTTP_429,
-        HTTP_500, HTTP_503, HTTP_504, OTHER;
+        HTTP_200,
+        HTTP_400,
+        HTTP_401,
+        HTTP_403,
+        HTTP_413,
+        HTTP_415,
+        HTTP_429,
+        HTTP_500,
+        HTTP_503,
+        HTTP_504,
+        OTHER;
 
         public static Status from(int status) {
             return switch (status) {
@@ -19,6 +28,8 @@ public final class ChatMetrics {
                 case 400 -> HTTP_400;
                 case 401 -> HTTP_401;
                 case 403 -> HTTP_403;
+                case 413 -> HTTP_413;
+                case 415 -> HTTP_415;
                 case 429 -> HTTP_429;
                 case 500 -> HTTP_500;
                 case 503 -> HTTP_503;
@@ -28,13 +39,34 @@ public final class ChatMetrics {
         }
     }
 
-    public enum Cache { HIT, MISS, BYPASS }
-    public enum Route { CACHE, PRIMARY, FALLBACK, CIRCUIT_SKIP_FALLBACK }
+    public enum Cache {
+        HIT,
+        MISS,
+        BYPASS
+    }
+
+    public enum Route {
+        CACHE,
+        PRIMARY,
+        FALLBACK,
+        CIRCUIT_SKIP_FALLBACK
+    }
+
     public enum Rejection {
-        BUDGET_EXCEEDED, RATE_LIMITED, TOKEN_LIMIT_EXCEEDED,
-        RATE_LIMIT_UNAVAILABLE, PROVIDER_TIMEOUT, PROVIDER_UNAVAILABLE,
-        PROVIDER_RATE_LIMITED, PROVIDER_INTERRUPTED, PROVIDER_CIRCUIT_OPEN,
-        PROVIDER_CAPACITY_EXHAUSTED, OTHER_429, OTHER;
+        BUDGET_EXCEEDED,
+        RATE_LIMITED,
+        TOKEN_LIMIT_EXCEEDED,
+        RATE_LIMIT_UNAVAILABLE,
+        PROVIDER_TIMEOUT,
+        PROVIDER_UNAVAILABLE,
+        PROVIDER_RATE_LIMITED,
+        PROVIDER_INTERRUPTED,
+        PROVIDER_CIRCUIT_OPEN,
+        PROVIDER_CAPACITY_EXHAUSTED,
+        REQUEST_BODY_TOO_LARGE,
+        UNSUPPORTED_CONTENT_ENCODING,
+        OTHER_429,
+        OTHER;
 
         public static Rejection from(String code, int status) {
             if (code != null) {
@@ -49,14 +81,23 @@ public final class ChatMetrics {
         }
     }
 
-    public record Observation(Cache cache, Route route, int providerAttempts) { }
+    public record Observation(Cache cache, Route route, int providerAttempts) {}
 
-    public record Snapshot(long started, long completed, long inFlight, long peakInFlight,
-            long virtualThreadRequests, long platformThreadRequests,
-            Map<Status, Long> statusCounts, Map<Cache, Long> successfulCacheCounts,
-            Map<Route, Long> successfulRouteCounts, Map<Rejection, Long> rejectionCounts,
-            long successfulProviderAttempts, long totalLatencyNanos, long maxLatencyNanos,
-            Map<String, Long> latencyBuckets) { }
+    public record Snapshot(
+            long started,
+            long completed,
+            long inFlight,
+            long peakInFlight,
+            long virtualThreadRequests,
+            long platformThreadRequests,
+            Map<Status, Long> statusCounts,
+            Map<Cache, Long> successfulCacheCounts,
+            Map<Route, Long> successfulRouteCounts,
+            Map<Rejection, Long> rejectionCounts,
+            long successfulProviderAttempts,
+            long totalLatencyNanos,
+            long maxLatencyNanos,
+            Map<String, Long> latencyBuckets) {}
 
     // Exclusive buckets with inclusive upper bounds. Last bucket is overflow.
     private static final long[] BOUNDS_MS = {5, 10, 25, 50, 100, 250, 500, 1000, 5000};
@@ -88,8 +129,12 @@ public final class ChatMetrics {
         peak = Math.max(peak, active);
     }
 
-    public synchronized void finish(int status, long nanos, boolean virtualThread,
-            Observation observation, String errorCode) {
+    public synchronized void finish(
+            int status,
+            long nanos,
+            boolean virtualThread,
+            Observation observation,
+            String errorCode) {
         active--;
         completed++;
         if (virtualThread) {
@@ -124,8 +169,20 @@ public final class ChatMetrics {
             lower = upper;
         }
         buckets.put("OVER_" + lower + "_MS", histogram[BOUNDS_MS.length]);
-        return new Snapshot(started, completed, active, peak, virtualRequests, platformRequests,
-            Map.copyOf(statuses), Map.copyOf(caches), Map.copyOf(routes), Map.copyOf(rejections),
-            providerAttempts, totalLatency, maxLatency, Map.copyOf(buckets));
+        return new Snapshot(
+                started,
+                completed,
+                active,
+                peak,
+                virtualRequests,
+                platformRequests,
+                Map.copyOf(statuses),
+                Map.copyOf(caches),
+                Map.copyOf(routes),
+                Map.copyOf(rejections),
+                providerAttempts,
+                totalLatency,
+                maxLatency,
+                Map.copyOf(buckets));
     }
 }

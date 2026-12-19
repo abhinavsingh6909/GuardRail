@@ -27,3 +27,7 @@ logs/
 # Temporary files
 *.tmp
 *.swp
+
+# Local generated reports and Python bytecode
+__pycache__/
+*.pyc

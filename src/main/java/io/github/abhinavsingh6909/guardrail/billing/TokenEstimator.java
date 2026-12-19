@@ -2,14 +2,12 @@ package io.github.abhinavsingh6909.guardrail.billing;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
-
 import org.springframework.stereotype.Component;
 
 @Component
 public class TokenEstimator {
     public int estimate(String text) {
-        return estimateBytes(Objects.requireNonNull(text)
-            .getBytes(StandardCharsets.UTF_8).length);
+        return estimateBytes(Objects.requireNonNull(text).getBytes(StandardCharsets.UTF_8).length);
     }
 
     public int estimateBytes(int bytes) {

@@ -1,20 +1,18 @@
 package io.github.abhinavsingh6909.guardrail;
 
-import java.time.Duration;
-import java.util.Optional;
-import java.util.UUID;
-
-import org.junit.jupiter.api.Test;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import io.github.abhinavsingh6909.guardrail.cache.ResponseCache;
 import io.github.abhinavsingh6909.guardrail.cache.ResponseCache.Status;
 import io.github.abhinavsingh6909.guardrail.provider.SimulatedLlmProvider;
 import io.github.abhinavsingh6909.guardrail.provider.SimulationMode;
-
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import java.time.Duration;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 
 class ResponseCacheTest {
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
@@ -26,8 +24,10 @@ class ResponseCacheTest {
         assertThat(new ResponseCache(redis, false, 300).keyFor(org, namespace, "Hello")).isEmpty();
         var cache = new ResponseCache(redis, true, 300);
         assertThat(cache.keyFor(org, Optional.empty(), "Hello")).isEmpty();
-        assertThat(new SimulatedLlmProvider(SimulationMode.UNAVAILABLE, 0).cacheNamespace()).isEmpty();
-        assertThat(new SimulatedLlmProvider(SimulationMode.RATE_LIMITED, 0).cacheNamespace()).isEmpty();
+        assertThat(new SimulatedLlmProvider(SimulationMode.UNAVAILABLE, 0).cacheNamespace())
+                .isEmpty();
+        assertThat(new SimulatedLlmProvider(SimulationMode.RATE_LIMITED, 0).cacheNamespace())
+                .isEmpty();
         verifyNoInteractions(redis);
     }
 
@@ -35,13 +35,16 @@ class ResponseCacheTest {
     void keysMustIncludeExactPromptProviderVersionAndTenant() {
         var cache = new ResponseCache(redis, true, 300);
         String key = cache.keyFor(org, namespace, "secret Hello").orElseThrow();
-        assertThat(key).startsWith("guardrail:cache:v1:" + org + ":simulated-v1:")
-            .doesNotContain("secret Hello");
+        assertThat(key)
+                .startsWith("guardrail:cache:v1:" + org + ":simulated-v1:")
+                .doesNotContain("secret Hello");
         assertThat(cache.keyFor(org, namespace, "secret Hello")).contains(key);
         assertThat(cache.keyFor(org, namespace, "secret hello").orElseThrow()).isNotEqualTo(key);
         assertThat(cache.keyFor(org, namespace, "secret Hello ").orElseThrow()).isNotEqualTo(key);
-        assertThat(cache.keyFor(UUID.randomUUID(), namespace, "secret Hello").orElseThrow()).isNotEqualTo(key);
-        assertThat(cache.keyFor(org, Optional.of("simulated-v2"), "secret Hello").orElseThrow()).isNotEqualTo(key);
+        assertThat(cache.keyFor(UUID.randomUUID(), namespace, "secret Hello").orElseThrow())
+                .isNotEqualTo(key);
+        assertThat(cache.keyFor(org, Optional.of("simulated-v2"), "secret Hello").orElseThrow())
+                .isNotEqualTo(key);
         assertThat(cache.keyFor(org, namespace, String.valueOf((char) 0xD800))).isEmpty();
         verifyNoInteractions(redis);
     }
@@ -64,7 +67,9 @@ class ResponseCacheTest {
 
     @Test
     void ttlOutsideConfiguredBoundsMustBeRejected() {
-        assertThatThrownBy(() -> new ResponseCache(redis, true, 0)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new ResponseCache(redis, true, 3601)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ResponseCache(redis, true, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ResponseCache(redis, true, 3601))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

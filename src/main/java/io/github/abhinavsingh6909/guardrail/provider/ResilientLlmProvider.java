@@ -1,5 +1,8 @@
 package io.github.abhinavsingh6909.guardrail.provider;
 
+import io.github.abhinavsingh6909.guardrail.exception.ProviderException;
+import io.github.abhinavsingh6909.guardrail.exception.ProviderException.Reason;
+import io.github.abhinavsingh6909.guardrail.provider.CircuitBreaker.Outcome;
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CancellationException;
@@ -11,48 +14,66 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import io.github.abhinavsingh6909.guardrail.exception.ProviderException;
-import io.github.abhinavsingh6909.guardrail.exception.ProviderException.Reason;
-import io.github.abhinavsingh6909.guardrail.provider.CircuitBreaker.Outcome;
-
 /**
- * Opt-in simulation-only router. Explicit simulated rejections are known not to
- * incur a charge. Do not reuse this failover policy for real providers without
- * definitive non-chargeable rejection semantics and reconciliation.
+ * Opt-in simulation-only router. Explicit simulated rejections are known not to incur a charge. Do
+ * not reuse this failover policy for real providers without definitive non-chargeable rejection
+ * semantics and reconciliation.
  */
 public final class ResilientLlmProvider implements LlmProvider, AutoCloseable {
-    private record Slot(SimulatedLlmProvider provider, String name, CircuitBreaker circuit) { }
+    private record Slot(SimulatedLlmProvider provider, String name, CircuitBreaker circuit) {}
 
     private final Slot primary;
     private final Slot fallback;
     private final long timeoutMillis;
     private final ThreadPoolExecutor executor;
 
-    public ResilientLlmProvider(SimulatedLlmProvider primary, SimulatedLlmProvider fallback,
-                                long timeoutMillis, int threshold, long cooldownMillis,
-                                int workers) {
+    public ResilientLlmProvider(
+            SimulatedLlmProvider primary,
+            SimulatedLlmProvider fallback,
+            long timeoutMillis,
+            int threshold,
+            long cooldownMillis,
+            int workers) {
         if (timeoutMillis < 1 || timeoutMillis > 10_000 || workers < 1 || workers > 64) {
             throw new IllegalArgumentException("Invalid provider timeout or worker capacity");
         }
-        this.primary = new Slot(Objects.requireNonNull(primary), "simulated",
-            new CircuitBreaker(threshold, cooldownMillis, System::nanoTime));
-        this.fallback = new Slot(Objects.requireNonNull(fallback), "simulated-fallback",
-            new CircuitBreaker(threshold, cooldownMillis, System::nanoTime));
+        this.primary =
+                new Slot(
+                        Objects.requireNonNull(primary),
+                        "simulated",
+                        new CircuitBreaker(threshold, cooldownMillis, System::nanoTime));
+        this.fallback =
+                new Slot(
+                        Objects.requireNonNull(fallback),
+                        "simulated-fallback",
+                        new CircuitBreaker(threshold, cooldownMillis, System::nanoTime));
         this.timeoutMillis = timeoutMillis;
         AtomicInteger threadNumber = new AtomicInteger();
         // Bound both concurrently executing and waiting work. Timeout includes queue wait.
-        this.executor = new ThreadPoolExecutor(workers, workers, 0, TimeUnit.MILLISECONDS,
-            new ArrayBlockingQueue<>(workers), task -> {
-                Thread thread = new Thread(task, "guardrail-provider-" + threadNumber.incrementAndGet());
-                thread.setDaemon(true);
-                return thread;
-            }, new ThreadPoolExecutor.AbortPolicy());
+        this.executor =
+                new ThreadPoolExecutor(
+                        workers,
+                        workers,
+                        0,
+                        TimeUnit.MILLISECONDS,
+                        new ArrayBlockingQueue<>(workers),
+                        task -> {
+                            Thread thread =
+                                    new Thread(
+                                            task,
+                                            "guardrail-provider-" + threadNumber.incrementAndGet());
+                            thread.setDaemon(true);
+                            return thread;
+                        },
+                        new ThreadPoolExecutor.AbortPolicy());
     }
 
     @Override
     public int maxOutputBytes(String prompt) {
         // One reservation and quota admission cover the most expensive successful route.
-        return Math.max(primary.provider().maxOutputBytes(prompt), fallback.provider().maxOutputBytes(prompt));
+        return Math.max(
+                primary.provider().maxOutputBytes(prompt),
+                fallback.provider().maxOutputBytes(prompt));
     }
 
     // Keep the routed path non-cacheable: cache identity cannot safely assume
@@ -79,7 +100,8 @@ public final class ResilientLlmProvider implements LlmProvider, AutoCloseable {
         } catch (ProviderException rejection) {
             primaryReason = rejection.getReason();
             // Never retry timeout, cancellation, executor saturation or unexpected errors.
-            if (primaryReason != Reason.UNAVAILABLE && primaryReason != Reason.RATE_LIMITED
+            if (primaryReason != Reason.UNAVAILABLE
+                    && primaryReason != Reason.RATE_LIMITED
                     && primaryReason != Reason.CIRCUIT_OPEN) {
                 throw rejection;
             }
@@ -103,7 +125,8 @@ public final class ResilientLlmProvider implements LlmProvider, AutoCloseable {
             outcome = Outcome.SUCCESS;
             return response;
         } catch (ProviderException failure) {
-            if (failure.getReason() == Reason.UNAVAILABLE || failure.getReason() == Reason.RATE_LIMITED
+            if (failure.getReason() == Reason.UNAVAILABLE
+                    || failure.getReason() == Reason.RATE_LIMITED
                     || failure.getReason() == Reason.TIMEOUT) {
                 outcome = Outcome.FAILURE;
             }
@@ -136,7 +159,8 @@ public final class ResilientLlmProvider implements LlmProvider, AutoCloseable {
                 throw rejection;
             }
             // Unknown outcomes are not eligible for failover.
-            throw new IllegalStateException("Unexpected provider execution failure", failed.getCause());
+            throw new IllegalStateException(
+                    "Unexpected provider execution failure", failed.getCause());
         }
     }
 

@@ -3,13 +3,13 @@
 ## Current Status
 
 - Start date: 2026-12-09
-- Current development day: 13
-- Current phase: Observability and performance
+- Current development day: 14
+- Current phase: Local release hardening verified; remote CI and alpha release pending
 - Development strategy: Accelerated implementation
 - Target completion date: 2026-12-23
 - Application status: Verified locally
-- Automated tests: 128 passing (117 previously verified; 11 added; zero failures/errors/skipped)
-- Previous committed checkpoint: `4d0a7b2` (Day 12, verified on GitHub)
+- Automated tests: 139 passing (128 previously verified; 11 added; zero failures/errors/skipped)
+- Previous remote checkpoint: `4d0a7b2` (Day 12, verified on GitHub before Day 13); Day 13 committed locally per developer; combined push pending
 
 ## Development Environment
 
@@ -20,7 +20,7 @@
 | Backend | Spring Boot 4.0.10 |
 | Database | PostgreSQL 16.16 |
 | Quota and cache store | Redis 7 |
-| Build | Maven |
+| Build | Maven Wrapper 3.9.9 / Spotless 3.10.0 |
 | IDE | Visual Studio Code |
 | Local infrastructure | Docker Compose |
 
@@ -41,8 +41,10 @@
 - [x] Tenant-isolated exact-match response caching
 - [x] Opt-in simulated provider resilience and local verification
 - [x] Administrator-only bounded chat metrics, safe logging and local performance experiment
+- [x] Targeted release hardening, local Docker packaging and regression verification
+- [x] CI and dependency review configuration; remote execution pending
 
-## Current Tasks - Day 13
+## Day 13 Tasks
 
 - [x] Verify Day 12 commit on GitHub
 - [x] Implement bounded chat metrics and administrator-only access
@@ -52,7 +54,19 @@
 - [x] Run local platform/virtual thread comparison and generate report
 - [x] Verify settled ledger totals, zero-budget probes and absence of pending reservations
 - [x] Verify request-ID correlation and sensitive-log checks in tested paths
-- [ ] Commit and review Day 13 source on GitHub
+- [x] Commit Day 13 locally (developer reported)
+- [ ] Review remote Day 13 / Day 14 commits after combined push
+
+## Current Tasks - Day 14
+
+- [x] Maven Wrapper and formatting, MIT license, CI configuration
+- [x] Request body limit, safe errors and last-key recovery
+- [x] Verify 139 automated tests and all 64 Java files under Java 25
+- [x] Build and smoke-test container, verify non-root UID
+- [x] Document measured local verification results
+- [ ] Review remaining diagnostics, dependency and container risks
+- [ ] Review staged changes, commit and push
+- [ ] Verify first GitHub Actions run before alpha release
 
 ## Implemented Features
 
@@ -132,11 +146,19 @@
 - Debug completion logs carry request correlation, numeric timing, status and actual thread type only.
 - Repeatable authenticated platform/virtual-thread experiment with warm-up exclusion, independent financial verification and local JSON results.
 
+### Release hardening
+
+- Authorized POST body cap of 32 KiB, unsupported encoding rejection, safe correlated errors.
+- Organization row lock serializes key creation, revocation and admin recovery; stale principals cannot mutate credentials.
+- Maven Wrapper checksum, Spotless/AOSP Java formatting, explicit Mockito test agent and platform-specific Netty native DNS profiles.
+- Docker app profile, non-root UID 10001, read-only filesystem and local-only ports.
+- CI, dependency review and Dependabot configuration, MIT license and security policy.
+
 ### Testing
 
 - JUnit, MockMvc, AssertJ, Mockito, OutputCaptureExtension, and Testcontainers.
 - Real PostgreSQL and Redis test containers separated from development data.
-- 128 passing tests (117 verified on Day 12; 11 added on Day 13), zero failures/errors/skipped. Local executable application and HTTP experiment verified.
+- 139 passing tests (128 verified on Day 13; 11 added on Day 14), zero failures/errors/skipped. Local executable application, format check and Docker HTTP smoke verified.
 
 ## Architecture Decisions
 
@@ -185,22 +207,16 @@
 - No automatic retries or real-provider adapters; opt-in simulated timeout/failover and circuit breakers are local per process. No distributed circuit state or guaranteed real-upstream cancellation. Routed traffic bypasses caching.
 - Chat metrics reset on restart and do not aggregate across instances; cache/route/attempt metrics only describe successful responses. No external metrics exporter or distributed tracing.
 - One platform-first local performance experiment with a 16-thread baseline is not a general concurrency or production capacity benchmark; no isolated queue or database wait instrumentation yet.
-- Single administrator credential; no granular key permissions or administrator-assisted last-key recovery.
-- Authentication throttling is source-IP based; shared proxies and distributed attacks remain limitations. Complete HTTP body-size enforcement is pending.
+- Single administrator credential; no granular key permissions or external identity verification for administrator-assisted recovery.
+- Authentication throttling is source-IP based; shared proxies and distributed attacks remain limitations. Authorized synchronous POST bodies are bounded at 32 KiB; upstream limits, streaming and comprehensive admission control are pending.
 - Production TLS and comprehensive security review pending.
 - Status endpoint measures HTTP responsiveness rather than dependency readiness.
-- Mockito dynamic Java agent and Flyway metadata warnings remain non-blocking.
-- Redis client reconnection can take time after a restart. Netty macOS DNS resolver warning and remaining IDE diagnostics are scheduled for release review.
-- Duplicate imports and formatting cleanup remain part of final review.
+- Mockito explicit test agent and native macOS Netty resolver profiles configured; full diagnostic review remains pending. Redis reconnection can take time after restart.
+- All 64 Java files now pass Spotless; remaining IDE/compiler diagnostics and dependency/image audit have not been independently verified.
 
 ## Next Development Session
 
-Day 14 - Release hardening.
-
-- Review formatting/imports, warnings, dependency and IDE diagnostics.
-- Add repeatable CI and application container packaging; verify the build and full regression suite.
-- Review authorization, key recovery, body limits, error handling, financial invariants and operational limitations.
-- Complete setup, architecture, benchmark and demonstration documentation; prepare initial release only after verification.
+Initial alpha release follow-up: review outstanding diagnostics, confirm tracked wrapper and CI files, push both days, inspect CI and dependency alerts, and tag only after successful checks. Continue learning the implemented system and preparing interview explanations.
 
 ## Development Log
 
@@ -471,4 +487,48 @@ this documentation transcribes the supplied terminal summary, not its raw
 sample array. One run per mode, deliberately bounded platform baseline,
 local synthetic delay, not a production or universal performance claim.
 
-Day 13 source and documentation commit pending. Next: Day 14 release hardening.
+Day 13 committed locally per developer; combined push pending.
+
+
+### Day 14 - 2026-12-19
+
+Local developer verification on Apple Silicon macOS, Temurin 25.0.5.1,
+Spring Boot 4.0.10, PostgreSQL 16.16 and Redis 7. Full Maven Wrapper
+`clean verify` succeeded in 28.957 seconds; this is build duration, not a
+performance benchmark.
+
+| Check | Observed result |
+| --- | --- |
+| Automated tests | **139 passed**, 0 failures, 0 errors, 0 skipped |
+| New tests | 6 release integration, 4 body-limit, 1 unexpected-failure test |
+| Spotless | 64 Java files compliant; 0 changes needed |
+| Multi-stage Java 25 container | Built successfully after installing unzip |
+| Application runtime UID | 10001 (non-root) |
+| PostgreSQL / Redis | Both healthy; application served smoke traffic |
+| Declared and chunked oversized body | HTTP 413 |
+| Unsupported encoding | HTTP 415 |
+| Unauthenticated oversized body | HTTP 401 |
+| Tenant recovery request | HTTP 403 |
+| Recovery with active key | HTTP 409 |
+| Last-key revocation and administrator recovery | HTTP 204 / 201 |
+| Revoked key after recovery | HTTP 401 |
+| Administrator-only / safe aggregate metrics | Passed |
+| Successful settled calls in smoke | 2 |
+| Simulated cost (USD) | 0.000036 |
+| Outstanding reservations (USD) | 0 |
+
+The real HTTP smoke script reported every check passed. Billing amounts and
+reservation state were checked through the usage API. No paid provider calls
+were made. The container was smoke-tested before the final formatting-only
+pass; the full Java 25 suite and formatter passed afterward.
+
+Two setup issues were corrected: Maven Wrapper's ZIP checksum requires unzip
+in the build image (otherwise Wrapper 3.3.4 can choose a tar.gz archive);
+and the formatter must run under the intended Java 25 JDK rather than the
+developer's default JDK 27. The checksum was retained. The initial Java 27
+test execution also passed 139 tests, but the formatting stage failed; the
+subsequent Java 25 verification succeeded. GitHub CI, complete dependency
+and image-security review, and remaining editor/compiler diagnostics are
+not yet independently verified.
+
+This closes the scheduled local implementation milestone. Remote CI and alpha publication remain pending.

@@ -1,14 +1,12 @@
 package io.github.abhinavsingh6909.guardrail.billing;
 
+import io.github.abhinavsingh6909.guardrail.billing.BillingDtos.MonthlyUsage;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.UUID;
-
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-
-import io.github.abhinavsingh6909.guardrail.billing.BillingDtos.MonthlyUsage;
 
 @Service
 public class BillingService {
@@ -20,7 +18,8 @@ public class BillingService {
 
     public MonthlyUsage getMonthlyUsage(UUID organizationId) {
         // One SQL statement: all totals share the same committed snapshot.
-        return jdbc.queryForObject("""
+        return jdbc.queryForObject(
+                """
             WITH period AS (
                 SELECT date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date AS month
             )
@@ -44,17 +43,28 @@ public class BillingService {
                   AND status = 'RESERVED'
             ) r
             WHERE o.id = ?
-            """, (rs, rowNum) -> {
-                BigDecimal budget = rs.getBigDecimal("monthly_budget_usd").setScale(12);
-                BigDecimal cost = rs.getBigDecimal("cost_usd").setScale(12);
-                BigDecimal reserved = rs.getBigDecimal("reserved_usd").setScale(12);
-                BigDecimal remaining = budget.subtract(cost).subtract(reserved)
-                    .max(BigDecimal.ZERO).setScale(12);
-                return new MonthlyUsage(
-                    YearMonth.from(rs.getObject("month", LocalDate.class)).toString(),
-                    "UTC", rs.getLong("successful_requests"), rs.getLong("input_tokens"),
-                    rs.getLong("output_tokens"), cost, true, budget, reserved, remaining
-                );
-            }, organizationId);
+            """,
+                (rs, rowNum) -> {
+                    BigDecimal budget = rs.getBigDecimal("monthly_budget_usd").setScale(12);
+                    BigDecimal cost = rs.getBigDecimal("cost_usd").setScale(12);
+                    BigDecimal reserved = rs.getBigDecimal("reserved_usd").setScale(12);
+                    BigDecimal remaining =
+                            budget.subtract(cost)
+                                    .subtract(reserved)
+                                    .max(BigDecimal.ZERO)
+                                    .setScale(12);
+                    return new MonthlyUsage(
+                            YearMonth.from(rs.getObject("month", LocalDate.class)).toString(),
+                            "UTC",
+                            rs.getLong("successful_requests"),
+                            rs.getLong("input_tokens"),
+                            rs.getLong("output_tokens"),
+                            cost,
+                            true,
+                            budget,
+                            reserved,
+                            remaining);
+                },
+                organizationId);
     }
 }

@@ -1,15 +1,5 @@
 package io.github.abhinavsingh6909.guardrail.service;
 
-import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.UUID;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
-
 import io.github.abhinavsingh6909.guardrail.billing.BillingDtos.ChatUsage;
 import io.github.abhinavsingh6909.guardrail.billing.BudgetService;
 import io.github.abhinavsingh6909.guardrail.billing.PricingEngine;
@@ -22,6 +12,14 @@ import io.github.abhinavsingh6909.guardrail.dto.ChatResponse;
 import io.github.abhinavsingh6909.guardrail.provider.LlmProvider;
 import io.github.abhinavsingh6909.guardrail.ratelimit.RateLimitService;
 import io.github.abhinavsingh6909.guardrail.security.TenantPrincipal;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
 
 @Service
 public class GatewayService {
@@ -34,9 +32,13 @@ public class GatewayService {
     private final RateLimitService rateLimiter;
     private final ResponseCache cache;
 
-    public GatewayService(LlmProvider provider, TokenEstimator tokenEstimator,
-                          PricingEngine pricingEngine, BudgetService budgetService,
-                          RateLimitService rateLimiter, ResponseCache cache) {
+    public GatewayService(
+            LlmProvider provider,
+            TokenEstimator tokenEstimator,
+            PricingEngine pricingEngine,
+            BudgetService budgetService,
+            RateLimitService rateLimiter,
+            ResponseCache cache) {
         this.provider = provider;
         this.tokenEstimator = tokenEstimator;
         this.pricingEngine = pricingEngine;
@@ -56,21 +58,31 @@ public class GatewayService {
         Charge maximum = pricingEngine.calculate(inputTokens, maxOutputTokens);
 
         // Cache hits consume the same conservative admission quota as misses.
-        rateLimiter.checkChat(principal.organizationId(), Math.addExact(inputTokens, maxOutputTokens));
+        rateLimiter.checkChat(
+                principal.organizationId(), Math.addExact(inputTokens, maxOutputTokens));
 
-        Optional<String> key = cache.keyFor(principal.organizationId(),
-            provider.cacheNamespace(), request.prompt());
+        Optional<String> key =
+                cache.keyFor(
+                        principal.organizationId(), provider.cacheNamespace(), request.prompt());
         Status cacheStatus = Status.BYPASS;
         if (key.isPresent()) {
             var lookup = cache.lookup(key.get(), maxOutputBytes);
             cacheStatus = lookup.status();
             if (cacheStatus == Status.HIT) {
                 String cached = lookup.response();
-                BigDecimal savings = pricingEngine.calculate(inputTokens,
-                    tokenEstimator.estimate(cached)).costUsd();
+                BigDecimal savings =
+                        pricingEngine
+                                .calculate(inputTokens, tokenEstimator.estimate(cached))
+                                .costUsd();
                 // No provider invocation, reservation or billing row on a cache hit.
-                return new ChatResponse(provider.name(), cached,
-                    new ChatUsage(0, 0, ZERO_COST, true), Status.HIT, savings, 0, "NOT_ATTEMPTED");
+                return new ChatResponse(
+                        provider.name(),
+                        cached,
+                        new ChatUsage(0, 0, ZERO_COST, true),
+                        Status.HIT,
+                        savings,
+                        0,
+                        "NOT_ATTEMPTED");
             }
         }
 
@@ -87,8 +99,8 @@ public class GatewayService {
             }
             int outputTokens = tokenEstimator.estimateBytes(outputBytes);
             Charge charge = pricingEngine.calculate(inputTokens, outputTokens);
-            budgetService.settle(requestId, principal, result.provider(),
-                inputTokens, outputTokens, charge);
+            budgetService.settle(
+                    requestId, principal, result.provider(), inputTokens, outputTokens, charge);
             usage = new ChatUsage(inputTokens, outputTokens, charge.costUsd(), true);
         } catch (RuntimeException failure) {
             releaseAfterFailure(requestId, principal);
@@ -99,8 +111,14 @@ public class GatewayService {
         if (cacheStatus == Status.MISS) {
             cache.store(key.orElseThrow(), response, maxOutputBytes);
         }
-        return new ChatResponse(result.provider(), response, usage, cacheStatus, ZERO_COST,
-            result.providerAttempts(), result.primaryOutcome());
+        return new ChatResponse(
+                result.provider(),
+                response,
+                usage,
+                cacheStatus,
+                ZERO_COST,
+                result.providerAttempts(),
+                result.primaryOutcome());
     }
 
     private void releaseAfterFailure(UUID requestId, TenantPrincipal principal) {

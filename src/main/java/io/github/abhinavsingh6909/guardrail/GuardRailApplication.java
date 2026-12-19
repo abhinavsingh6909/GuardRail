@@ -1,4 +1,3 @@
-
 package io.github.abhinavsingh6909.guardrail;
 
 import org.springframework.boot.SpringApplication;

@@ -1,13 +1,11 @@
 package io.github.abhinavsingh6909.guardrail.provider;
 
+import io.github.abhinavsingh6909.guardrail.exception.ProviderException;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
-
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-
-import io.github.abhinavsingh6909.guardrail.exception.ProviderException;
 
 @Component
 public class SimulatedLlmProvider implements LlmProvider {
@@ -20,7 +18,7 @@ public class SimulatedLlmProvider implements LlmProvider {
             @Value("${guardrail.provider.delay-ms:0}") long delayMillis) {
         if (delayMillis < 0 || delayMillis > 10000) {
             throw new IllegalArgumentException(
-                "Provider delay must be between 0 and 10000 milliseconds");
+                    "Provider delay must be between 0 and 10000 milliseconds");
         }
         this.mode = Objects.requireNonNull(mode);
         this.delayMillis = delayMillis;

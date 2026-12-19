@@ -1,15 +1,7 @@
 package io.github.abhinavsingh6909.guardrail;
 
-import java.math.BigDecimal;
-import java.time.Duration;
-import java.util.Optional;
-import java.util.UUID;
-
-import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import io.github.abhinavsingh6909.guardrail.billing.BudgetService;
 import io.github.abhinavsingh6909.guardrail.billing.PricingEngine;
@@ -24,12 +16,19 @@ import io.github.abhinavsingh6909.guardrail.provider.SimulationMode;
 import io.github.abhinavsingh6909.guardrail.ratelimit.RateLimitService;
 import io.github.abhinavsingh6909.guardrail.security.TenantPrincipal;
 import io.github.abhinavsingh6909.guardrail.service.GatewayService;
-
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 
 class CacheGatewayTest {
-    private final TenantPrincipal principal = new TenantPrincipal(UUID.randomUUID(), UUID.randomUUID());
+    private final TenantPrincipal principal =
+            new TenantPrincipal(UUID.randomUUID(), UUID.randomUUID());
     private final UUID requestId = UUID.randomUUID();
     private final ChatRequest request = new ChatRequest("Hello");
     private final LlmProvider provider = spy(new SimulatedLlmProvider(SimulationMode.SUCCESS, 0));
@@ -39,21 +38,23 @@ class CacheGatewayTest {
     private final PricingEngine pricing = new PricingEngine(BigDecimal.ONE, new BigDecimal("2"));
 
     private GatewayService gateway(ResponseCache chosenCache) {
-        return new GatewayService(provider, new TokenEstimator(), pricing, budget, limiter, chosenCache);
+        return new GatewayService(
+                provider, new TokenEstimator(), pricing, budget, limiter, chosenCache);
     }
 
     private void arrangeLookup(Status status, String value) {
         when(cache.keyFor(principal.organizationId(), provider.cacheNamespace(), "Hello"))
-            .thenReturn(Optional.of("test-key"));
+                .thenReturn(Optional.of("test-key"));
         when(cache.lookup("test-key", 29)).thenReturn(new ResponseCache.Lookup(status, value));
     }
 
     @Test
     void rateLimitRejectionMustNotConsultCache() {
-        doThrow(new RateLimitService.ExceededException(10, false)).when(limiter)
-            .checkChat(principal.organizationId(), 10);
+        doThrow(new RateLimitService.ExceededException(10, false))
+                .when(limiter)
+                .checkChat(principal.organizationId(), 10);
         assertThatThrownBy(() -> gateway(cache).chat(principal, requestId, request))
-            .isInstanceOf(RateLimitService.ExceededException.class);
+                .isInstanceOf(RateLimitService.ExceededException.class);
         verifyNoInteractions(cache, budget);
         verify(provider, never()).generate(anyString());
     }
@@ -74,10 +75,11 @@ class CacheGatewayTest {
     @Test
     void settlementFailureMustNeverPopulateCache() {
         arrangeLookup(Status.MISS, null);
-        doThrow(new DataIntegrityViolationException("test failure")).when(budget)
-            .settle(any(), any(), anyString(), anyInt(), anyInt(), any());
+        doThrow(new DataIntegrityViolationException("test failure"))
+                .when(budget)
+                .settle(any(), any(), anyString(), anyInt(), anyInt(), any());
         assertThatThrownBy(() -> gateway(cache).chat(principal, requestId, request))
-            .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(DataIntegrityViolationException.class);
         verify(cache, never()).store(anyString(), anyString(), anyInt());
         verify(budget).release(requestId, principal);
     }
@@ -85,9 +87,11 @@ class CacheGatewayTest {
     @Test
     void providerFailureMustNeverPopulateCache() {
         arrangeLookup(Status.MISS, null);
-        doThrow(new ProviderException(ProviderException.Reason.UNAVAILABLE)).when(provider).generate("Hello");
+        doThrow(new ProviderException(ProviderException.Reason.UNAVAILABLE))
+                .when(provider)
+                .generate("Hello");
         assertThatThrownBy(() -> gateway(cache).chat(principal, requestId, request))
-            .isInstanceOf(ProviderException.class);
+                .isInstanceOf(ProviderException.class);
         verify(cache, never()).store(anyString(), anyString(), anyInt());
         verify(budget).release(requestId, principal);
     }
@@ -99,9 +103,13 @@ class CacheGatewayTest {
         ValueOperations<String, String> values = mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(values);
         var realCache = new ResponseCache(redis, true, 300);
-        String key = realCache.keyFor(principal.organizationId(), provider.cacheNamespace(), "Hello").orElseThrow();
-        doThrow(new DataAccessResourceFailureException("test offline")).when(values)
-            .set(key, "Simulated response for: Hello", Duration.ofSeconds(300));
+        String key =
+                realCache
+                        .keyFor(principal.organizationId(), provider.cacheNamespace(), "Hello")
+                        .orElseThrow();
+        doThrow(new DataAccessResourceFailureException("test offline"))
+                .when(values)
+                .set(key, "Simulated response for: Hello", Duration.ofSeconds(300));
         var response = gateway(realCache).chat(principal, requestId, request);
         assertThat(response.cacheStatus()).isEqualTo(Status.MISS);
         assertThat(response.usage().costUsd()).isEqualByComparingTo("0.000018");

@@ -16,6 +16,10 @@ Applications relying on external LLM providers face several infrastructure chall
 GuardRail aims to address these challenges through a centralized gateway
 between client applications and LLM providers.
 
+**Local verification:** 139 automated tests passed; 64 Java files pass formatting;
+Docker smoke test passed. Initial alpha release and first GitHub Actions run
+are pending. Providers remain simulated; not a production-ready gateway.
+
 ## Implemented Features
 
 ### Application Foundation
@@ -37,6 +41,9 @@ between client applications and LLM providers.
 - Structured error responses and centralized exception handling
 - Server-generated UUID request IDs and MDC request correlation
 - Safe logging for tested input and credential rejection paths
+- Authorized synchronous POST body limit (32 KiB) and unsupported encoding rejection
+- Administrator-assisted recovery of an organization with no active keys; old keys stay revoked
+- Controlled unexpected MVC runtime error responses
 
 ### Billing and Budget Enforcement
 
@@ -97,7 +104,15 @@ between client applications and LLM providers.
 - Docker Compose database environment and Flyway migrations
 - Organization and API key schema with database constraints and indexes
 - Isolated PostgreSQL and Redis integration testing using Testcontainers
-- 128 passing automated tests (117 previously verified plus 11 Day 13 tests), zero failures, errors or skipped tests; latest local HTTP performance experiment and ledger checks succeeded.
+- 139 passing automated tests (128 previously verified plus 11 Day 14 tests), zero failures, errors or skipped tests.
+
+### Build and Release Engineering
+
+- Maven Wrapper pinned to Maven 3.9.9 with distribution SHA-256 verification.
+- Spotless with Google Java Format; automated formatting check in Maven verify.
+- Multi-stage Docker app build and non-root runtime; opt-in Compose profile.
+- GitHub Actions for build/tests and container smoke; dependency review workflow and Dependabot configured (remote execution pending).
+- MIT project license, security policy, architecture and release checklist.
 
 ## Planned Features
 
@@ -105,7 +120,7 @@ between client applications and LLM providers.
 - Real-provider adapters and charge-aware routing/reconciliation
 - External metrics export, dashboards, and distributed tracing
 - Additional repeated and multi-instance performance experiments
-- Continuous integration and application container packaging
+- First remote CI verification, dependency/image review and initial alpha release
 
 ## Technology Stack
 
@@ -114,7 +129,7 @@ between client applications and LLM providers.
 | Java 25 | Programming language |
 | Spring Boot 4 | Backend framework |
 | Spring Security | Authentication and authorization |
-| Maven | Build and dependency management |
+| Maven Wrapper / Spotless | Reproducible build and Java formatting |
 | PostgreSQL 16 | Persistent storage |
 | Spring JDBC | Database access |
 | HikariCP | Database connection pooling |
@@ -127,7 +142,7 @@ between client applications and LLM providers.
 | AssertJ | Test assertions |
 | Testcontainers | Isolated PostgreSQL and Redis integration testing |
 | SLF4J | Application logging |
-| GitHub Actions | Continuous integration (planned) |
+| GitHub Actions | CI configuration (first remote run pending) |
 
 ## Engineering Principles
 
@@ -145,7 +160,7 @@ between client applications and LLM providers.
 ### Prerequisites
 
 - Java 25
-- Maven
+- Maven Wrapper (checked in; installed Maven only needed to regenerate it)
 - Docker with Docker Compose
 - curl, OpenSSL, and Python 3 for the local API examples
 
@@ -195,8 +210,8 @@ Never commit administrator credentials or raw API keys to the repository.
 ### Run locally
 
 ```bash
-mvn -v
-mvn spring-boot:run
+./mvnw --version
+./mvnw spring-boot:run
 ```
 
 Verify that Maven uses Java 25. The application listens at `http://127.0.0.1:8080`.
@@ -207,6 +222,44 @@ Load the same administrator credential in that terminal:
 export GUARDRAIL_ADMIN_KEY="$(cat "$HOME/.guardrail/admin-key")"
 ```
 
+## Day 14 release setup
+
+Local release hardening has passed 139 automated tests, formatting checks and
+the container smoke test. The MIT license covers the project source; third-party
+dependencies retain their own licenses.
+
+Use the committed wrapper with a Java 25 JDK. On macOS, if several JDKs are installed, explicitly select Java 25 before running Maven.
+
+```bash
+export JAVA_HOME="$(/usr/libexec/java_home -v 25)" # macOS only
+export PATH="$JAVA_HOME/bin:$PATH"
+./mvnw --version
+./mvnw -B -ntp clean verify
+```
+
+To format edited Java files, run `./mvnw -B -ntp spotless:apply`.
+When regenerating the wrapper, use `bash scripts/setup-wrapper.sh` with installed
+Maven. Keep the distribution checksum intact; the Docker build installs unzip.
+To run the optional application container, first stop previous local JARs
+on port 8080 and export your existing administrator key:
+
+```bash
+docker compose --profile app up -d --build --wait
+python3 -u scripts/day14-smoke.py
+docker compose exec -T app id -u
+```
+
+The container uses the internal Compose service names for PostgreSQL/Redis;
+published ports remain local-only. UID 10001 is expected. The smoke script
+creates a fresh test organization, tests declared and chunked request limits,
+safe errors, key revocation and admin recovery, metrics, and exact simulated
+billing. Stop only the app with `docker compose stop app` to continue using
+the local infrastructure; do not delete database volumes.
+
+See [architecture](docs/architecture.md), [release checklist](docs/release-checklist.md),
+[ADR-011](docs/decisions/ADR-011-release-hardening.md), [security policy](SECURITY.md),
+and [MIT license](LICENSE).
+
 ## API Documentation
 
 ### Endpoint Reference
@@ -215,6 +268,7 @@ export GUARDRAIL_ADMIN_KEY="$(cat "$HOME/.guardrail/admin-key")"
 | --- | --- | --- |
 | GET | `/api/v1/status` | Public |
 | POST | `/api/v1/admin/organizations` | Administrator |
+| POST | `/api/v1/admin/organizations/{organizationId}/recovery-key` | Administrator (no active keys) |
 | GET | `/api/v1/admin/metrics` | Administrator |
 | POST | `/api/v1/chat` | Tenant |
 | GET | `/api/v1/organization` | Tenant |
@@ -417,6 +471,10 @@ Supported application error codes:
 | 401 | UNAUTHORIZED | Missing, invalid, or revoked credentials |
 | 403 | FORBIDDEN | Insufficient permissions |
 | 404 | RESOURCE_NOT_FOUND | Resource missing or inaccessible |
+| 409 | ACTIVE_KEYS_EXIST | Recovery is unavailable while active keys exist |
+| 413 | REQUEST_BODY_TOO_LARGE | Authorized POST exceeds 32 KiB |
+| 415 | UNSUPPORTED_CONTENT_ENCODING | Non-identity or duplicate encoding header |
+| 500 | INTERNAL_ERROR | Controlled unexpected MVC runtime failure |
 | 429 | RATE_LIMITED | Organization request or token quota exhausted |
 | 429 | TOKEN_LIMIT_EXCEEDED | Request exceeds an empty token window |
 | 429 | AUTH_RATE_LIMITED | Credential-bearing source quota exhausted |
@@ -451,6 +509,27 @@ Request rejected: code=VALIDATION_FAILED, requestId=<uuid>
 
 Regression tests verify that confidential test markers are absent from captured application logs and error responses for the tested validation, malformed-body, and invalid-credential paths.
 This is not a comprehensive logging or security audit.
+
+### Administrator-assisted key recovery (Day 14)
+
+An administrator may issue a fresh key for an existing organization **only**
+if all previous keys have been revoked. The final key may be revoked normally.
+Recovery returns 201 with the new organization's existing identifier and a
+new key. It does not reactivate old credentials or reset usage or budgets.
+If any key is still active, recovery returns 409 ACTIVE_KEYS_EXIST.
+
+```bash
+RECOVERY_JSON=$(curl -fsS -X POST \
+  "http://localhost:8080/api/v1/admin/organizations/$ORG_ID/recovery-key" \
+  -H "X-Admin-Key: $GUARDRAIL_ADMIN_KEY")
+API_KEY=$(printf '%s' "$RECOVERY_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["apiKey"])')
+unset RECOVERY_JSON
+```
+
+Do not expose or screenshot the raw key returned by the administrator recovery
+endpoint. Securely deliver it only to the verified intended organization.
+Authenticated POST bodies are limited to 32768 bytes (413); compressed content
+encoding is rejected (415). Ordinary prompt validation still applies.
 
 ## Authentication and Tenant Isolation
 
@@ -853,8 +932,8 @@ Docker must be running before executing automated tests.
 Integration tests use isolated PostgreSQL and Redis containers managed by Testcontainers rather than the development services. Reset custom quota/pricing environment variables before running the full suite.
 
 ```bash
-mvn test
-mvn clean verify
+./mvnw test
+./mvnw clean verify
 ```
 
 ### Day 11 Verification Results (December 18, 2026)
@@ -960,6 +1039,47 @@ ledger/metrics agreement, request-ID correlation and sensitive-log checks.
 Independent PostgreSQL queries confirmed 136 settled rows per measured
 organization (272 overall including warm-up), zero charge for each probe
 organization, and no RESERVED rows for the four Day 13 organizations.
+
+### Day 14 Verification Results (December 19, 2026)
+
+Local developer verification on Apple Silicon macOS, Temurin 25.0.5.1,
+Spring Boot 4.0.10, PostgreSQL 16.16 and Redis 7. Full Maven Wrapper
+`clean verify` succeeded in 28.957 seconds; this is build duration, not a
+performance benchmark.
+
+| Check | Observed result |
+| --- | --- |
+| Automated tests | **139 passed**, 0 failures, 0 errors, 0 skipped |
+| New tests | 6 release integration, 4 body-limit, 1 unexpected-failure test |
+| Spotless | 64 Java files compliant; 0 changes needed |
+| Multi-stage Java 25 container | Built successfully after installing unzip |
+| Application runtime UID | 10001 (non-root) |
+| PostgreSQL / Redis | Both healthy; application served smoke traffic |
+| Declared and chunked oversized body | HTTP 413 |
+| Unsupported encoding | HTTP 415 |
+| Unauthenticated oversized body | HTTP 401 |
+| Tenant recovery request | HTTP 403 |
+| Recovery with active key | HTTP 409 |
+| Last-key revocation and administrator recovery | HTTP 204 / 201 |
+| Revoked key after recovery | HTTP 401 |
+| Administrator-only / safe aggregate metrics | Passed |
+| Successful settled calls in smoke | 2 |
+| Simulated cost (USD) | 0.000036 |
+| Outstanding reservations (USD) | 0 |
+
+The real HTTP smoke script reported every check passed. Billing amounts and
+reservation state were checked through the usage API. No paid provider calls
+were made. The container was smoke-tested before the final formatting-only
+pass; the full Java 25 suite and formatter passed afterward.
+
+Two setup issues were corrected: Maven Wrapper's ZIP checksum requires unzip
+in the build image (otherwise Wrapper 3.3.4 can choose a tar.gz archive);
+and the formatter must run under the intended Java 25 JDK rather than the
+developer's default JDK 27. The checksum was retained. The initial Java 27
+test execution also passed 139 tests, but the formatting stage failed; the
+subsequent Java 25 verification succeeded. GitHub CI, complete dependency
+and image-security review, and remaining editor/compiler diagnostics are
+not yet independently verified.
 
 ### Manual Billing Verification (December 16, 2026)
 
@@ -1081,7 +1201,7 @@ Use the actual local administrator key path if different. The script creates fre
 
 - Budget enforcement currently applies only to bounded simulated provider calls through the cooperating application services. Real-provider token caps, charge reconciliation, and recovery require additional work.
 - Abandoned reservations are intentionally retained until reconciled; automated crash recovery is pending.
-- Per-organization locking and on-demand aggregation may become contention or scaling bottlenecks; performance testing is pending.
+- Per-organization locking and on-demand aggregation may become contention or scaling bottlenecks; additional contention profiling and repeated stress testing are pending.
 - Token counts and prices are simulated, not actual model tokenization or real provider charges.
 - The ledger records successful simulated provider usage; real-provider reconciliation and client retry idempotency are pending.
 - Usage is aggregated on demand for the current UTC month; historical usage queries are not exposed through the API.
@@ -1092,8 +1212,8 @@ Use the actual local administrator key path if different. The script creates fre
 - Socket-peer authentication throttling can affect multiple clients behind a shared proxy and does not stop attacks from many IPs.
 - Redis reconnection is not instantaneous; requests can remain fail-closed during recovery.
 - Administrator authentication uses a single environment-configured credential.
-- All active keys within an organization have equal permissions; granular key scopes and administrator-assisted key recovery are pending.
-- Production TLS, granular authentication policy, and full HTTP body size limits are pending.
+- All active keys within an organization have equal permissions; granular key scopes and external identity verification for administrator-assisted recovery are pending.
+- Authenticated synchronous POST body size is capped at 32 KiB. Production TLS, general streaming/body admission controls, and granular authentication policy remain pending.
 - Key revocation prevents subsequent authentication but does not cancel already authenticated requests.
 - Simulation configuration requires a restart, and status checks do not verify dependency health.
 - Operational metrics are process-local, volatile, chat-only, and not durable accounting. Successful-response route/attempt counters omit failed provider attempts. No external metrics collector, distributed aggregation or comprehensive tracing. The single-run local benchmark is not a production capacity claim.
@@ -1113,6 +1233,11 @@ Use the actual local administrator key path if different. The script creates fre
 - [ADR-008: Tenant-Isolated Exact-Match Response Caching](docs/decisions/ADR-008-exact-match-response-caching.md)
 - [ADR-009: Simulation-Only Provider Resilience](docs/decisions/ADR-009-provider-resilience.md)
 - [ADR-010: Bounded Operational Metrics](docs/decisions/ADR-010-operational-metrics.md)
+- [ADR-011: Release Hardening](docs/decisions/ADR-011-release-hardening.md)
+- [Architecture](docs/architecture.md)
+- [Release checklist](docs/release-checklist.md)
+- [Security policy](SECURITY.md)
+- [MIT license](LICENSE)
 - [Experiment 001: Provider Latency Simulation](docs/benchmarks/001-provider-latency-simulation.md)
 - [Experiment 002: Concurrency and Observability](docs/benchmarks/002-concurrency-and-observability.md)
 
@@ -1124,6 +1249,6 @@ Currently under active development.
 
 The application foundation, provider simulation, structured error handling,
 PostgreSQL infrastructure, multi-tenant API key authentication, simulated token accounting, persistent billing, concurrency-safe budget enforcement, Redis-backed rate limiting, opt-in exact-match response caching, opt-in simulated provider resilience, and bounded chat observability are implemented and locally exercised.
-The next milestone is release hardening: formatting, diagnostics, CI, packaging, security/correctness review and a reproducible demonstration.
+Day 14 release hardening passed the local test suite, formatter and Docker smoke experiment. First GitHub CI run, final diagnostics/dependency review and alpha tagging remain pending.
 
 GuardRail is currently intended for local development and testing, not production use.

@@ -28,5 +28,36 @@ services:
       retries: 10
     restart: unless-stopped
 
+  app:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: guardrail:local
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      GUARDRAIL_DB_URL: jdbc:postgresql://postgres:5432/guardrail
+      GUARDRAIL_DB_USER: guardrail
+      GUARDRAIL_DB_PASSWORD: ${GUARDRAIL_DB_PASSWORD:-guardrail_local_dev}
+      GUARDRAIL_REDIS_HOST: redis
+      GUARDRAIL_REDIS_PORT: "6379"
+      GUARDRAIL_ADMIN_KEY: ${GUARDRAIL_ADMIN_KEY:-}
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60.0"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 768m
+
 volumes:
   postgres_data:

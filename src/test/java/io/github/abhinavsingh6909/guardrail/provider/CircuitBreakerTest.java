@@ -1,10 +1,11 @@
 package io.github.abhinavsingh6909.guardrail.provider;
 
+import static io.github.abhinavsingh6909.guardrail.provider.CircuitBreaker.Outcome.*;
+import static org.assertj.core.api.Assertions.*;
+
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
-import static org.assertj.core.api.Assertions.*;
-import static io.github.abhinavsingh6909.guardrail.provider.CircuitBreaker.Outcome.*;
 
 class CircuitBreakerTest {
     private final AtomicLong now = new AtomicLong();

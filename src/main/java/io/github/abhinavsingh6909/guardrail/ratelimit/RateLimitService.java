@@ -3,7 +3,6 @@ package io.github.abhinavsingh6909.guardrail.ratelimit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
@@ -21,7 +20,8 @@ public class RateLimitService {
     private final int tpm;
     private final int authRpm;
 
-    public RateLimitService(StringRedisTemplate redis,
+    public RateLimitService(
+            StringRedisTemplate redis,
             @Value("${guardrail.ratelimit.requests-per-minute:120}") int rpm,
             @Value("${guardrail.ratelimit.tokens-per-minute:120000}") int tpm,
             @Value("${guardrail.ratelimit.auth-requests-per-minute:600}") int authRpm) {
@@ -42,19 +42,32 @@ public class RateLimitService {
     }
 
     public void checkChat(UUID organizationId, int estimatedMaximumTokens) {
-        acquire("guardrail:rl:chat:" + Objects.requireNonNull(organizationId),
-            rpm, tpm, estimatedMaximumTokens, WINDOW_MS);
+        acquire(
+                "guardrail:rl:chat:" + Objects.requireNonNull(organizationId),
+                rpm,
+                tpm,
+                estimatedMaximumTokens,
+                WINDOW_MS);
     }
 
     public void checkAuthentication(String remoteAddress) {
-        acquire("guardrail:rl:auth:" + Objects.requireNonNull(remoteAddress),
-            authRpm, 0, 0, WINDOW_MS);
+        acquire(
+                "guardrail:rl:auth:" + Objects.requireNonNull(remoteAddress),
+                authRpm,
+                0,
+                0,
+                WINDOW_MS);
     }
 
     // Also used by integration tests with short windows. No client controls these arguments.
     void acquire(String key, int requestLimit, int tokenLimit, int tokenCost, long windowMs) {
-        if (requestLimit < 1 || requestLimit > MAX_LIMIT || tokenLimit < 0
-                || tokenLimit > MAX_LIMIT || tokenCost < 0 || windowMs < 1 || windowMs > WINDOW_MS) {
+        if (requestLimit < 1
+                || requestLimit > MAX_LIMIT
+                || tokenLimit < 0
+                || tokenLimit > MAX_LIMIT
+                || tokenCost < 0
+                || windowMs < 1
+                || windowMs > WINDOW_MS) {
             throw new IllegalArgumentException("Invalid quota parameters");
         }
         if (tokenCost > tokenLimit) {
@@ -62,8 +75,14 @@ public class RateLimitService {
         }
         Long result;
         try {
-            result = redis.execute(script, List.of(key), Integer.toString(requestLimit),
-                Integer.toString(tokenLimit), Integer.toString(tokenCost), Long.toString(windowMs));
+            result =
+                    redis.execute(
+                            script,
+                            List.of(key),
+                            Integer.toString(requestLimit),
+                            Integer.toString(tokenLimit),
+                            Integer.toString(tokenCost),
+                            Long.toString(windowMs));
         } catch (DataAccessException failure) {
             // A timeout may have consumed quota; never retry automatically or fail open.
             throw new UnavailableException();
@@ -88,9 +107,14 @@ public class RateLimitService {
             this.requestTooLarge = requestTooLarge;
         }
 
-        public long retryAfterSeconds() { return retryAfterSeconds; }
-        public boolean requestTooLarge() { return requestTooLarge; }
+        public long retryAfterSeconds() {
+            return retryAfterSeconds;
+        }
+
+        public boolean requestTooLarge() {
+            return requestTooLarge;
+        }
     }
 
-    public static class UnavailableException extends RuntimeException { }
+    public static class UnavailableException extends RuntimeException {}
 }

@@ -19,7 +19,12 @@ public class ProviderResilienceConfiguration {
             @Value("${guardrail.resilience.failure-threshold:3}") int threshold,
             @Value("${guardrail.resilience.cooldown-ms:30000}") long cooldownMillis,
             @Value("${guardrail.resilience.workers:8}") int workers) {
-        return new ResilientLlmProvider(primary, new SimulatedLlmProvider(fallbackMode, fallbackDelayMillis),
-            timeoutMillis, threshold, cooldownMillis, workers);
+        return new ResilientLlmProvider(
+                primary,
+                new SimulatedLlmProvider(fallbackMode, fallbackDelayMillis),
+                timeoutMillis,
+                threshold,
+                cooldownMillis,
+                workers);
     }
 }

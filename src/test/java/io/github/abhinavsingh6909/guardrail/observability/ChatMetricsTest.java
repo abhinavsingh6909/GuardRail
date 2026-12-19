@@ -1,18 +1,17 @@
 package io.github.abhinavsingh6909.guardrail.observability;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.util.ArrayList;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
-
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
-
 class ChatMetricsTest {
-    private static final ChatMetrics.Observation HIT = new ChatMetrics.Observation(
-        ChatMetrics.Cache.HIT, ChatMetrics.Route.CACHE, 0);
-    private static final ChatMetrics.Observation DIRECT = new ChatMetrics.Observation(
-        ChatMetrics.Cache.BYPASS, ChatMetrics.Route.PRIMARY, 1);
+    private static final ChatMetrics.Observation HIT =
+            new ChatMetrics.Observation(ChatMetrics.Cache.HIT, ChatMetrics.Route.CACHE, 0);
+    private static final ChatMetrics.Observation DIRECT =
+            new ChatMetrics.Observation(ChatMetrics.Cache.BYPASS, ChatMetrics.Route.PRIMARY, 1);
 
     @Test
     void emptySnapshotHasFixedVocabulary() {
@@ -60,9 +59,14 @@ class ChatMetricsTest {
         metrics.finish(504, 3, false, null, "PROVIDER_TIMEOUT");
         var snapshot = metrics.snapshot();
         assertEquals(2L, snapshot.statusCounts().get(ChatMetrics.Status.HTTP_429).longValue());
-        assertEquals(1L, snapshot.rejectionCounts().get(ChatMetrics.Rejection.BUDGET_EXCEEDED).longValue());
-        assertEquals(1L, snapshot.rejectionCounts().get(ChatMetrics.Rejection.OTHER_429).longValue());
-        assertEquals(1L, snapshot.rejectionCounts().get(ChatMetrics.Rejection.PROVIDER_TIMEOUT).longValue());
+        assertEquals(
+                1L,
+                snapshot.rejectionCounts().get(ChatMetrics.Rejection.BUDGET_EXCEEDED).longValue());
+        assertEquals(
+                1L, snapshot.rejectionCounts().get(ChatMetrics.Rejection.OTHER_429).longValue());
+        assertEquals(
+                1L,
+                snapshot.rejectionCounts().get(ChatMetrics.Rejection.PROVIDER_TIMEOUT).longValue());
         assertEquals(0L, snapshot.successfulProviderAttempts());
         assertEquals(0L, sum(snapshot.successfulCacheCounts().values()));
     }
@@ -85,15 +89,30 @@ class ChatMetricsTest {
     void successfulFallbackCountsAttemptsWithoutTreatingHitsAsProviderCalls() {
         var metrics = new ChatMetrics();
         metrics.begin();
-        metrics.finish(200, 10, false, new ChatMetrics.Observation(
-            ChatMetrics.Cache.BYPASS, ChatMetrics.Route.FALLBACK, 2), null);
+        metrics.finish(
+                200,
+                10,
+                false,
+                new ChatMetrics.Observation(
+                        ChatMetrics.Cache.BYPASS, ChatMetrics.Route.FALLBACK, 2),
+                null);
         metrics.begin();
-        metrics.finish(200, 15, false, new ChatMetrics.Observation(
-            ChatMetrics.Cache.BYPASS, ChatMetrics.Route.CIRCUIT_SKIP_FALLBACK, 1), null);
+        metrics.finish(
+                200,
+                15,
+                false,
+                new ChatMetrics.Observation(
+                        ChatMetrics.Cache.BYPASS, ChatMetrics.Route.CIRCUIT_SKIP_FALLBACK, 1),
+                null);
         var snapshot = metrics.snapshot();
         assertEquals(3L, snapshot.successfulProviderAttempts());
-        assertEquals(1L, snapshot.successfulRouteCounts().get(ChatMetrics.Route.FALLBACK).longValue());
-        assertEquals(1L, snapshot.successfulRouteCounts().get(ChatMetrics.Route.CIRCUIT_SKIP_FALLBACK).longValue());
+        assertEquals(
+                1L, snapshot.successfulRouteCounts().get(ChatMetrics.Route.FALLBACK).longValue());
+        assertEquals(
+                1L,
+                snapshot.successfulRouteCounts()
+                        .get(ChatMetrics.Route.CIRCUIT_SKIP_FALLBACK)
+                        .longValue());
     }
 
     @Test
@@ -101,11 +120,12 @@ class ChatMetricsTest {
         var metrics = new ChatMetrics();
         var tasks = new ArrayList<Callable<Void>>();
         for (int i = 0; i < 1000; i++) {
-            tasks.add(() -> {
-                metrics.begin();
-                metrics.finish(200, 1000, true, HIT, null);
-                return null;
-            });
+            tasks.add(
+                    () -> {
+                        metrics.begin();
+                        metrics.finish(200, 1000, true, HIT, null);
+                        return null;
+                    });
         }
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (var future : executor.invokeAll(tasks)) {
